@@ -14,9 +14,16 @@
   let ws = WS.create();
   WS.ensureTab(ws);
   let prefs = Pref.create({});
+  function pluginServices() {
+    if (typeof services === "undefined" || !services) return null;
+    return services;
+  }
+
   let sessionWriteTimer = null;
   let pluginReady = false;
   let pendingPluginEnter = null;
+  let pendingEnteredFiles = null;
+  let deferMcpDiff = false;
   const RECENT_KEY = "dotjson.recentFiles";
 
   const els = {
@@ -79,6 +86,7 @@
     diffCompare: null,
     diffSelectedPath: null,
     diffCompareTimer: null,
+    diffExternal: false,
   };
 
   function activeDoc() {
@@ -522,7 +530,7 @@
 
   function openRecentPath(filePath) {
     if (!filePath) return;
-    if (!services || typeof services.readTextFile !== "function") {
+    if (!pluginServices() || typeof pluginServices().readGrantedText !== "function") {
       setStatus("当前环境不支持打开文件", "error");
       return;
     }
@@ -540,7 +548,11 @@
       setStatus(`已打开 ${fileName}`, "ok");
     } catch (err) {
       removeRecent(filePath);
-      setStatus(`打开失败: ${err.message || err}`, "error");
+      const unauthorized = err && err.message === "路径未授权";
+      setStatus(
+        unauthorized ? "该文件未授权，请用「打开」重新选择" : `打开失败: ${err.message || err}`,
+        "error"
+      );
     }
   }
 
@@ -561,16 +573,34 @@
       }
     } else {
       WS.ensureTab(ws);
+      if (
+        pluginServices() &&
+        typeof pluginServices().sessionProblem === "function" &&
+        pluginServices().sessionProblem() === "too-large"
+      ) {
+        setStatus("上次会话过大，未恢复，原文件已保留", "error");
+      }
     }
     loadRecentFromDb();
     loadPreferences();
     bindActiveDocToEditor();
     pluginReady = true;
-    if (pendingPluginEnter) {
-      const action = pendingPluginEnter;
-      pendingPluginEnter = null;
-      handlePluginEnter(action);
+    deferMcpDiff = true;
+    try {
+      if (pendingPluginEnter) {
+        const action = pendingPluginEnter;
+        pendingPluginEnter = null;
+        handlePluginEnter(action);
+      }
+      if (pendingEnteredFiles) {
+        const files = pendingEnteredFiles;
+        pendingEnteredFiles = null;
+        openEnteredFileList(files);
+      }
+    } finally {
+      deferMcpDiff = false;
     }
+    showPendingMcpDiff();
   }
 
   function onPluginEnter(action) {
@@ -1758,7 +1788,21 @@
     makeOptions(els.diffRightSelect, rightKeep);
   }
 
+  function refreshExternalDiffSelects() {
+    const leftText = els.diffLeftText ? els.diffLeftText.value : "";
+    const rightText = els.diffRightText ? els.diffRightText.value : "";
+    fillDiffTabSelects("", "");
+    if (els.diffLeftSelect) els.diffLeftSelect.value = "";
+    if (els.diffRightSelect) els.diffRightSelect.value = "";
+    if (els.diffLeftText) els.diffLeftText.value = leftText;
+    if (els.diffRightText) els.diffRightText.value = rightText;
+  }
+
   function syncDiffPanelAfterTabsChange() {
+    if (state.diffExternal === true) {
+      refreshExternalDiffSelects();
+      return;
+    }
     if (!els.diffPanel || els.diffPanel.hidden) return;
     const leftId = parseDiffSelectId(els.diffLeftSelect);
     const rightId = parseDiffSelectId(els.diffRightSelect);
@@ -1848,22 +1892,26 @@
     const rightText = els.diffRightText ? els.diffRightText.value : "";
     const leftIndex = parseDiffSelectIndex(els.diffLeftSelect);
     const rightIndex = parseDiffSelectIndex(els.diffRightSelect);
-    if (leftIndex < 0 || rightIndex < 0) {
-      state.diffCompare = null;
-      state.diffSelectedPath = null;
-      renderDiffRows();
-      if (!options.silent) setStatus("请选择两个标签进行对比", "error");
-      return false;
-    }
-    if (leftIndex === rightIndex && ws.tabs.length < 2) {
-      state.diffCompare = null;
-      state.diffSelectedPath = null;
-      renderDiffRows();
-      if (!options.silent) setStatus("请再打开一个标签后再对比", "error");
-      return false;
+    if (state.diffExternal !== true) {
+      if (leftIndex < 0 || rightIndex < 0) {
+        state.diffCompare = null;
+        state.diffSelectedPath = null;
+        renderDiffRows();
+        if (!options.silent) setStatus("请选择两个标签进行对比", "error");
+        return false;
+      }
+      if (leftIndex === rightIndex && ws.tabs.length < 2) {
+        state.diffCompare = null;
+        state.diffSelectedPath = null;
+        renderDiffRows();
+        if (!options.silent) setStatus("请再打开一个标签后再对比", "error");
+        return false;
+      }
     }
     const indentKey =
-      (ws.tabs[leftIndex] && ws.tabs[leftIndex].indentKey) || els.indent.value || "fourSpaces";
+      state.diffExternal === true
+        ? "fourSpaces"
+        : (ws.tabs[leftIndex] && ws.tabs[leftIndex].indentKey) || els.indent.value || "fourSpaces";
     try {
       const result = Diff.compare(leftText, rightText, indentKey);
       state.diffCompare = result;
@@ -1922,6 +1970,10 @@
   }
 
   function applyDiffDirection(direction, all) {
+    if (state.diffExternal === true) {
+      setStatus("这次对比不能写回标签", "error");
+      return;
+    }
     if (!state.diffCompare) {
       setStatus("请先完成对比", "error");
       return;
@@ -1959,8 +2011,51 @@
     setStatus(all ? (direction === "toLeft" ? "已全部应用到左" : "已全部应用到右") : (direction === "toLeft" ? "已应用到左" : "已应用到右"), "ok");
   }
 
+  function setDiffActionsHidden(isHidden) {
+    const actions = document.querySelector(".diff-actions");
+    if (!actions) return;
+    actions.hidden = !!isHidden;
+    actions.style.display = isHidden ? "none" : "";
+  }
+
+  function showPendingMcpDiff() {
+    const services = window.services;
+    if (!services || typeof services.takePendingDiff !== "function") return;
+    const payload = services.takePendingDiff();
+    if (payload) showDotJSONDiff(payload);
+  }
+
+  window.showDotJSONDiff = showDotJSONDiff;
+
+  function showDotJSONDiff(payload) {
+    const data = payload || {};
+    state.diffExternal = true;
+    state.diffSelectedPath = null;
+    fillDiffTabSelects("", "");
+    if (els.diffLeftSelect) els.diffLeftSelect.value = "";
+    if (els.diffRightSelect) els.diffRightSelect.value = "";
+    if (els.diffLeftText) els.diffLeftText.value = data.leftText == null ? "" : String(data.leftText);
+    if (els.diffRightText) els.diffRightText.value = data.rightText == null ? "" : String(data.rightText);
+    setDiffActionsHidden(true);
+    els.diffPanel.hidden = false;
+    const ok = runDiffCompare({ silent: true });
+    if (!ok) return;
+    const repaired = data.repairedLeft && data.repairedRight
+      ? "左右已修复"
+      : data.repairedLeft
+        ? "左侧已修复"
+        : data.repairedRight
+          ? "右侧已修复"
+          : "";
+    const count = typeof data.rowCount === "number" ? data.rowCount : 0;
+    const tail = count ? "，发现 " + count + " 处差异" : "，两侧相同";
+    setStatus((repaired || "对比完成") + tail, "ok");
+  }
+
   function openDiffPanel() {
     if (!els.diffPanel) return;
+    state.diffExternal = false;
+    setDiffActionsHidden(false);
     flushEditorToActiveDoc();
     const leftIndex = ws.activeIndex;
     let rightIndex = -1;
@@ -1988,11 +2083,15 @@
     els.diffPanel.hidden = true;
     clearTimeout(state.diffCompareTimer);
     state.diffCompareTimer = null;
+    state.diffExternal = false;
+    setDiffActionsHidden(false);
   }
 
   document.getElementById("btn-diff").addEventListener("click", openDiffPanel);
   document.getElementById("diff-close").addEventListener("click", closeDiffPanel);
   document.getElementById("diff-left-current").addEventListener("click", () => {
+    state.diffExternal = false;
+    setDiffActionsHidden(false);
     if (!els.diffLeftSelect) return;
     const doc = activeDoc();
     els.diffLeftSelect.value = doc ? doc.id : "";
@@ -2000,6 +2099,8 @@
     runDiffCompare();
   });
   document.getElementById("diff-right-current").addEventListener("click", () => {
+    state.diffExternal = false;
+    setDiffActionsHidden(false);
     if (!els.diffRightSelect) return;
     const doc = activeDoc();
     els.diffRightSelect.value = doc ? doc.id : "";
@@ -2008,12 +2109,24 @@
   });
   if (els.diffLeftSelect) {
     els.diffLeftSelect.addEventListener("change", () => {
+      const index = parseDiffSelectIndex(els.diffLeftSelect);
+      if (state.diffExternal === true && index < 0) return;
+      if (index >= 0) {
+        state.diffExternal = false;
+        setDiffActionsHidden(false);
+      }
       loadDiffSideFromTab("left");
       runDiffCompare();
     });
   }
   if (els.diffRightSelect) {
     els.diffRightSelect.addEventListener("change", () => {
+      const index = parseDiffSelectIndex(els.diffRightSelect);
+      if (state.diffExternal === true && index < 0) return;
+      if (index >= 0) {
+        state.diffExternal = false;
+        setDiffActionsHidden(false);
+      }
       loadDiffSideFromTab("right");
       runDiffCompare();
     });
@@ -2071,7 +2184,7 @@
   }
 
   function openFileIntoWorkspace(filePath, fileName) {
-    const content = services.readTextFile(filePath);
+    const content = pluginServices().readGrantedText(filePath);
     const resolvedName = fileName || filePath.split(/[/\\]/).pop();
     if (isJsonlFileName(resolvedName)) {
       const result = WS.openPath(ws, {
@@ -2180,19 +2293,12 @@
   }
 
   function openJsonViaDialog() {
-    if (!window.utools || typeof utools.showOpenDialog !== "function" || !services) {
+    if (!pluginServices() || typeof pluginServices().openJsonFiles !== "function") {
       setStatus("当前环境不支持打开文件", "error");
       return;
     }
     try {
-      const paths = utools.showOpenDialog({
-        title: "打开 JSON / JSONL 文件",
-        properties: ["openFile", "multiSelections"],
-        filters: [
-          { name: "JSON / JSONL", extensions: ["json", "jsonl"] },
-          { name: "All Files", extensions: ["*"] },
-        ],
-      });
+      const paths = pluginServices().openJsonFiles();
       if (!paths || !paths.length) return;
       openManyPaths(paths);
     } catch (err) {
@@ -2209,37 +2315,38 @@
     return els.editor.value;
   }
 
+  function rememberSavedFile(saved, text) {
+    const doc = activeDoc();
+    if (doc) {
+      Doc.setText(doc, text, { markDirty: false });
+      Doc.setFile(doc, {
+        filePath: saved,
+        fileName: saved.split(/[/\\]/).pop(),
+      });
+      Doc.markSaved(doc);
+    }
+    rememberRecent(saved);
+    syncFileLabel();
+    updateDirtyMark();
+  }
+
   function saveDocumentAs() {
     const doc = activeDoc();
-    if (!window.utools || typeof utools.showSaveDialog !== "function" || !services) {
+    if (!pluginServices() || typeof pluginServices().saveTextFile !== "function") {
       setStatus("当前环境不支持另存为", "error");
       return;
     }
     try {
       const defaultName =
         (doc && doc.fileName) || (doc && doc.jsonlMode ? "untitled.jsonl" : "untitled.json");
-      const saved = utools.showSaveDialog({
+      const text = activeSaveText();
+      const saved = pluginServices().saveTextFile({
         title: "另存为",
         defaultPath: defaultName,
-        filters: [
-          { name: "JSON / JSONL", extensions: ["json", "jsonl"] },
-          { name: "All Files", extensions: ["*"] },
-        ],
+        content: text,
       });
       if (!saved) return;
-      const text = activeSaveText();
-      services.writeTextFile(saved, text);
-      if (doc) {
-        Doc.setText(doc, text, { markDirty: false });
-        Doc.setFile(doc, {
-          filePath: saved,
-          fileName: saved.split(/[/\\]/).pop(),
-        });
-        Doc.markSaved(doc);
-      }
-      rememberRecent(saved);
-      syncFileLabel();
-      updateDirtyMark();
+      rememberSavedFile(saved, text);
       setStatus(`已另存为 ${doc ? doc.fileName : ""}`, "ok");
     } catch (err) {
       setStatus(`另存为失败: ${err.message || err}`, "error");
@@ -2249,26 +2356,30 @@
   function saveDocument() {
     const doc = activeDoc();
     if (!doc || !doc.filePath) return saveDocumentAs();
-    if (!services || typeof services.writeTextFile !== "function") {
+    if (!pluginServices() || typeof pluginServices().writeGrantedText !== "function") {
       setStatus("当前环境不支持保存", "error");
       return;
     }
     try {
       const text = activeSaveText();
-      services.writeTextFile(doc.filePath, text);
+      pluginServices().writeGrantedText(doc.filePath, text);
       Doc.setText(doc, text, { markDirty: false });
       Doc.markSaved(doc);
       rememberRecent(doc.filePath);
       updateDirtyMark();
       setStatus(`已保存 ${doc.fileName}`, "ok");
     } catch (err) {
-      setStatus(`保存失败: ${err.message || err}`, "error");
+      const unauthorized = err && err.message === "路径未授权";
+      setStatus(
+        unauthorized ? "该文件尚未授权，请使用「另存为」重新选择位置" : `保存失败: ${err.message || err}`,
+        "error"
+      );
     }
   }
 
   function exportJsonViaDialog() {
     const doc = activeDoc();
-    if (!window.utools || typeof utools.showSaveDialog !== "function" || !services) {
+    if (!pluginServices() || typeof pluginServices().saveTextFile !== "function") {
       copyText(activeSaveText());
       setStatus("已复制（无保存对话框时回退为复制）", "ok");
       return;
@@ -2276,28 +2387,14 @@
     try {
       const defaultName =
         (doc && doc.fileName) || (doc && doc.jsonlMode ? "untitled.jsonl" : "untitled.json");
-      const saved = utools.showSaveDialog({
+      const text = activeSaveText();
+      const saved = pluginServices().saveTextFile({
         title: "导出 JSON",
         defaultPath: defaultName,
-        filters: [
-          { name: "JSON / JSONL", extensions: ["json", "jsonl"] },
-          { name: "All Files", extensions: ["*"] },
-        ],
+        content: text,
       });
       if (!saved) return;
-      const text = activeSaveText();
-      services.writeTextFile(saved, text);
-      if (doc) {
-        Doc.setText(doc, text, { markDirty: false });
-        Doc.setFile(doc, {
-          filePath: saved,
-          fileName: saved.split(/[/\\]/).pop(),
-        });
-        Doc.markSaved(doc);
-      }
-      rememberRecent(saved);
-      syncFileLabel();
-      updateDirtyMark();
+      rememberSavedFile(saved, text);
       setStatus(`已导出 ${doc ? doc.fileName : ""}`, "ok");
     } catch (err) {
       setStatus(`导出失败: ${err.message || err}`, "error");
@@ -2547,50 +2644,8 @@
     const type = action && action.type;
     const payload = action && action.payload;
 
-    if (code === "dotjson-file" && type === "files" && Array.isArray(payload) && payload.length) {
-      if (!services || typeof services.readTextFile !== "function") {
-        setStatus("当前环境不支持打开文件", "error");
-        return;
-      }
-      flushEditorToActiveDoc();
-      let opened = 0;
-      let truncated = false;
-      let lastName = "";
-      for (let i = 0; i < payload.length; i += 1) {
-        const file = payload[i];
-        if (!file || file.isFile !== true) continue;
-        const name = file.name || (file.path && String(file.path).split(/[/\\]/).pop()) || "";
-        if (!isAllowedOpenName(name)) continue;
-        try {
-          const result = openFileIntoWorkspace(file.path, name);
-          if (!result.ok) {
-            if (result.error === "max tabs") {
-              truncated = true;
-              break;
-            }
-            continue;
-          }
-          opened += 1;
-          lastName = name;
-        } catch (err) {
-          setStatus(err.message || String(err), "error");
-        }
-      }
-      bindActiveDocToEditor();
-      syncDiffPanelAfterTabsChange();
-      schedulePersistSession();
-      if (truncated) {
-        setStatus(
-          opened
-            ? `已打开 ${opened} 个文件，其余因标签上限（20）未打开`
-            : "标签已达上限（20）",
-          "error"
-        );
-      } else if (opened === 1) {
-        setStatus(`已打开 ${lastName}`, "ok");
-      } else if (opened > 1) {
-        setStatus(`已打开 ${opened} 个文件`, "ok");
-      }
+    if (code === "dotjson-file" || type === "files") {
+      if (!deferMcpDiff) showPendingMcpDiff();
       return;
     }
 
@@ -2608,6 +2663,7 @@
         const created = WS.newTab(ws);
         if (!created.ok) {
           setStatus("标签已达上限（20）", "error");
+          if (!deferMcpDiff) showPendingMcpDiff();
           return;
         }
         Pref.applyToNewDoc(WS.activeDoc(ws), prefs);
@@ -2629,16 +2685,46 @@
         setStatus("已载入选中文本", "ok");
       }
     }
+    if (!deferMcpDiff) showPendingMcpDiff();
+  }
+
+  function openEnteredFileList(files) {
+    const paths = [];
+    (files || []).forEach(function (file) {
+      const filePath = file && file.path;
+      const name = (file && file.name) || (filePath ? String(filePath).split(/[/\\]/).pop() : "");
+      if (!filePath || !isAllowedOpenName(name)) return;
+      paths.push(filePath);
+    });
+    if (!paths.length) {
+      setStatus("没有可打开的 JSON / JSONL 文件", "error");
+      return;
+    }
+    openManyPaths(paths);
+  }
+
+  function handleEnteredFiles(files) {
+    if (!pluginReady) {
+      pendingEnteredFiles = files;
+      return;
+    }
+    openEnteredFileList(files);
+  }
+
+  if (window.utools && typeof utools.onPluginReady !== "function") {
+    pluginReady = true;
+  }
+
+  if (pluginServices() && typeof pluginServices().onEnteredFiles === "function") {
+    pluginServices().onEnteredFiles(handleEnteredFiles);
+  }
+  if (pluginServices() && typeof pluginServices().onPluginAction === "function") {
+    pluginServices().onPluginAction(onPluginEnter);
   }
 
   if (window.utools) {
     if (typeof utools.onPluginReady === "function") {
       utools.onPluginReady(restoreSession);
-    } else {
-      pluginReady = true;
-    }
-    if (typeof utools.onPluginEnter === "function") {
-      utools.onPluginEnter(onPluginEnter);
     }
     if (typeof utools.onPluginOut === "function") {
       utools.onPluginOut(() => {

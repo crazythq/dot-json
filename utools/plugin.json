@@ -10,7 +10,12 @@
     {
       "code": "dotjson",
       "explain": "JSON 查看 / 格式化 / 树浏览",
-      "cmds": ["json", "dotjson", "JSON格式化", "格式化JSON"]
+      "cmds": [
+        "json",
+        "dotjson",
+        "JSON格式化",
+        "格式化JSON"
+      ]
     },
     {
       "code": "dotjson-text",
@@ -39,11 +44,265 @@
           "type": "files",
           "label": "用 DotJSON 打开",
           "fileType": "file",
-          "extensions": ["json", "JSON", "jsonl", "JSONL"],
+          "extensions": [
+            "json",
+            "JSON",
+            "jsonl",
+            "JSONL"
+          ],
           "minLength": 1,
           "maxLength": 20
         }
       ]
     }
-  ]
+  ],
+  "tools": {
+    "json_format": {
+      "description": "把 JSON 文本格式化并按键名排序。indent 可选 twoSpaces、fourSpaces、tab，缺省 fourSpaces。只处理传入文本，不读不写文件。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "要格式化的 JSON 文本"
+          },
+          "indent": {
+            "type": "string",
+            "enum": [
+              "twoSpaces",
+              "fourSpaces",
+              "tab"
+            ],
+            "description": "缩进。缺省 fourSpaces，即 4 个空格"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    "json_minify": {
+      "description": "把 JSON 文本压缩成紧凑的一行。只处理传入文本，不读不写文件。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "要压缩的 JSON 文本"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    "json_repair": {
+      "description": "修复 Markdown 围栏、Python 的 True/False/None、尾逗号和单引号。原文已是合法 JSON 时原样返回。修不好就失败。不读不写文件。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "要修复的文本"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    "json_to_python": {
+      "description": "把 JSON 转成 Python 字面量。解析失败时先按 DotJSON 规则修复再转换。indent 可选，缺省 fourSpaces。不读不写文件。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "JSON 或可修复文本"
+          },
+          "indent": {
+            "type": "string",
+            "enum": [
+              "twoSpaces",
+              "fourSpaces",
+              "tab"
+            ],
+            "description": "缩进。缺省 fourSpaces"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    "python_to_json": {
+      "description": "把 Python 字面量或宽松 JSON 转成排版后的 JSON。indent 可选，缺省 fourSpaces。不读不写文件。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Python 字面量或 JSON 文本"
+          },
+          "indent": {
+            "type": "string",
+            "enum": [
+              "twoSpaces",
+              "fourSpaces",
+              "tab"
+            ],
+            "description": "缩进。缺省 fourSpaces"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    "json_diff": {
+      "description": "对比左右两段 JSON 的结构差异。每一侧先自动修复。返回增删改列表。show 缺省 true，打开主界面里已有的对比面板；false 只返回数据。不修改当前标签，不把差异写回某一侧，不读不写文件。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "type": "string",
+            "description": "左侧文本"
+          },
+          "right": {
+            "type": "string",
+            "description": "右侧文本"
+          },
+          "show": {
+            "type": "boolean",
+            "description": "是否打开主界面里已有的对比面板。缺省 true"
+          }
+        },
+        "required": [
+          "left",
+          "right"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "repaired": {
+                "type": "boolean",
+                "description": "左侧是否经过修复"
+              },
+              "text": {
+                "type": "string",
+                "description": "修复后按 4 空格排版的文本"
+              }
+            },
+            "required": [
+              "repaired"
+            ]
+          },
+          "right": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "repaired": {
+                "type": "boolean",
+                "description": "右侧是否经过修复"
+              },
+              "text": {
+                "type": "string",
+                "description": "修复后按 4 空格排版的文本"
+              }
+            },
+            "required": [
+              "repaired"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "add",
+                    "remove",
+                    "change"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "leftValue": {
+                  "description": "左侧的值；没有时为 null"
+                },
+                "rightValue": {
+                  "description": "右侧的值；没有时为 null"
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "leftValue",
+                "rightValue"
+              ]
+            }
+          },
+          "presented": {
+            "type": "boolean",
+            "description": "主界面对比面板是否已打开"
+          },
+          "presentError": {
+            "type": "string",
+            "description": "要求显示对比面板但未打开时的原因"
+          }
+        },
+        "required": [
+          "left",
+          "right",
+          "rows",
+          "presented"
+        ]
+      }
+    },
+    "jsonl_parse": {
+      "description": "解析 JSONL 文本。跳过纯空白行。返回每行的原文行号、是否合法、解析值或错误。适合检查小段记录。不读不写文件，不做逐条浏览。",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "整段 JSONL 文本"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "type": "array",
+            "description": "index、isValid、value、error"
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      }
+    }
+  }
 }
