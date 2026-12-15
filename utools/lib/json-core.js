@@ -62,7 +62,7 @@
     const childPrefix = indent.repeat(level + 1);
 
     if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-      const keys = Object.keys(value).sort();
+      const keys = Object.keys(value);
       if (!keys.length) return "{}";
       const items = keys.map((key) => {
         return `${childPrefix}${encodeLeaf(key)}: ${prettyPrint(value[key], indent, level + 1)}`;

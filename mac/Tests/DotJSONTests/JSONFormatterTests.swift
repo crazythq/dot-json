@@ -5,6 +5,24 @@ import Foundation
 
 struct JSONFormatterTests {
 
+    @Test func formatKeepsSourceKeyOrder() throws {
+        let result = try JSONFormatter.format(#"{"b":1,"a":2,"z":{"m":1,"k":2}}"#, indent: .twoSpaces)
+        #expect(result == """
+        {
+          "b": 1,
+          "a": 2,
+          "z": {
+            "m": 1,
+            "k": 2
+          }
+        }
+        """)
+    }
+
+    @Test func minifyKeepsSourceKeyOrder() throws {
+        #expect(try JSONFormatter.minify(#"{"b":1,"a":2}"#) == #"{"b":1,"a":2}"#)
+    }
+
     @Test func formatSimpleObject() throws {
         let input = #"{"a":1,"b":2}"#
         let result = try JSONFormatter.format(input)

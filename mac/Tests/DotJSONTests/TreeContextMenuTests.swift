@@ -8,8 +8,8 @@ struct TreeContextMenuTests {
     @Test func expandCollapseOnlyEnabledForContainers() throws {
         let tree = JSONTree(root: try JSONParser.parse(#"{"obj":{"a":1},"leaf":"x"}"#))
         let root = tree.child(of: nil, at: 0)!
-        let obj = tree.child(of: root, at: 1)! // sorted: leaf(0), obj(1)
-        let leaf = tree.child(of: root, at: 0)!
+        let obj = tree.child(of: root, at: 0)!
+        let leaf = tree.child(of: root, at: 1)!
 
         #expect(TreeContextMenuValidation.allowsExpandCollapse(for: obj))
         #expect(!TreeContextMenuValidation.allowsExpandCollapse(for: leaf))

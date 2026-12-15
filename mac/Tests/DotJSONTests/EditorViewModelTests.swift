@@ -63,8 +63,8 @@ struct EditorViewModelTests {
         #expect(vm.rawText == """
         {
             "fileName": "12.1签字单.zip",
-            "msgSender": "9000001632669",
-            "sessionName": null
+            "sessionName": null,
+            "msgSender": "9000001632669"
         }
         """)
     }
@@ -398,8 +398,8 @@ struct EditorViewModelTests {
 
         #expect(vm.rawText == """
         {
-            "missing": null,
-            "visible123": true
+            "visible123": true,
+            "missing": null
         }
         """)
         #expect(vm.errorMessage == nil)
@@ -438,8 +438,8 @@ struct EditorViewModelTests {
 
         #expect(vm.rawText == """
         {
-            "missing": null,
-            "visible123": true
+            "visible123": true,
+            "missing": null
         }
         """)
         #expect(vm.errorMessage == nil)
