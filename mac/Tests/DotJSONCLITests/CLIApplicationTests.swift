@@ -52,7 +52,7 @@ struct CLIApplicationTests {
             environment: box.environment
         )
         #expect(result == CLIResult(
-            stdout: "{\n  \"a\": 1,\n  \"b\": 2\n}",
+            stdout: "{\n  \"b\": 2,\n  \"a\": 1\n}",
             stderr: "",
             exitCode: 0
         ))
@@ -111,7 +111,7 @@ struct CLIApplicationTests {
         )
         #expect(result.exitCode == 0)
         #expect(result.stdout.isEmpty)
-        #expect(box.files["output.json"] == #"{"a":1,"b":2}"#)
+        #expect(box.files["output.json"] == #"{"b":2,"a":1}"#)
     }
 
     @Test func writeFailureReturnsFiveWithoutChangingInput() {

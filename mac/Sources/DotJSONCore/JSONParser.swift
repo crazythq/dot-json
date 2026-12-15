@@ -39,9 +39,8 @@ public enum JSONParser {
             throw .invalidJSON(detail: "Invalid UTF-8 encoding.", byteOffset: nil)
         }
 
-        let object: Any
         do {
-            object = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+            _ = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
         } catch {
             let cocoaError = error as NSError
             let detail = cocoaError.userInfo[NSDebugDescriptionErrorKey] as? String
@@ -49,69 +48,314 @@ public enum JSONParser {
             let byteOffset = cocoaError.userInfo["NSJSONSerializationErrorIndex"] as? Int
             throw .invalidJSON(detail: detail, byteOffset: byteOffset)
         }
-        return try convert(object)
+        var reader = OrderedJSONReader(text: text)
+        return try reader.read()
     }
 
-    /// 将 JSON 树序列化为确定性紧凑 JSON。
+    /// 将 JSON 树序列化为紧凑 JSON。
     ///
     /// - Parameter node: 待序列化的节点。
-    /// - Returns: key 已排序的紧凑 JSON 字符串。
+    /// - Returns: 对象键保持树中现有顺序的紧凑 JSON 字符串。
     public static func serialize(_ node: JSONNode) -> String {
-        serializeAny(convertToAny(node))
+        render(node, indent: nil, level: 0)
     }
 
-    /// 将 Foundation JSON 对象递归转换为树节点。
-    private static func convert(_ value: Any) throws(ParseError) -> JSONNode {
-        switch value {
-        case let dictionary as [String: Any]:
-            var pairs: [(key: String, value: JSONNode)] = []
-            for entry in dictionary.sorted(by: { $0.key < $1.key }) {
-                pairs.append((key: entry.key, value: try convert(entry.value)))
-            }
-            return .object(pairs)
-        case let array as [Any]:
-            var items: [JSONNode] = []
-            for value in array {
-                items.append(try convert(value))
-            }
-            return .array(items)
-        case let string as String:
-            return .string(string)
-        case let number as NSNumber:
-            if CFGetTypeID(number) == CFBooleanGetTypeID() {
-                return .bool(number.boolValue)
-            }
-            return .number(number.stringValue)
-        case is NSNull:
-            return .null
-        default:
-            throw .notJSONObjectOrArray
-        }
+    /// 按给定缩进输出 JSON，对象键保持树中现有顺序。
+    static func renderPretty(_ node: JSONNode, indent: String) -> String {
+        render(node, indent: indent, level: 0)
     }
 
-    /// 将树节点转换为 Foundation 可序列化对象。
-    private static func convertToAny(_ node: JSONNode) -> Any {
+    /// 递归输出节点。`indent` 为空时输出紧凑文本。
+    private static func render(_ node: JSONNode, indent: String?, level: Int) -> String {
         switch node {
         case .object(let pairs):
-            return Dictionary(uniqueKeysWithValues: pairs.map { ($0.key, convertToAny($0.value)) })
+            guard !pairs.isEmpty else { return "{}" }
+            if let indent {
+                let prefix = String(repeating: indent, count: level)
+                let childPrefix = String(repeating: indent, count: level + 1)
+                let items = pairs.map { pair in
+                    "\(childPrefix)\(encodeString(pair.key)): \(render(pair.value, indent: indent, level: level + 1))"
+                }
+                return "{\n\(items.joined(separator: ",\n"))\n\(prefix)}"
+            }
+            let items = pairs.map { pair in
+                "\(encodeString(pair.key)):\(render(pair.value, indent: nil, level: 0))"
+            }
+            return "{\(items.joined(separator: ","))}"
         case .array(let items):
-            return items.map(convertToAny)
-        case .string(let string): return string
-        case .number(let number): return Double(number) ?? number
-        case .bool(let value): return value
-        case .null: return NSNull()
+            guard !items.isEmpty else { return "[]" }
+            if let indent {
+                let prefix = String(repeating: indent, count: level)
+                let childPrefix = String(repeating: indent, count: level + 1)
+                let lines = items.map {
+                    "\(childPrefix)\(render($0, indent: indent, level: level + 1))"
+                }
+                return "[\n\(lines.joined(separator: ",\n"))\n\(prefix)]"
+            }
+            return "[\(items.map { render($0, indent: nil, level: 0) }.joined(separator: ","))]"
+        case .string(let value):
+            return encodeString(value)
+        case .number(let value):
+            return value
+        case .bool(let value):
+            return value ? "true" : "false"
+        case .null:
+            return "null"
         }
     }
 
-    /// 将 Foundation JSON 对象序列化为紧凑文本。
-    private static func serializeAny(_ value: Any) -> String {
-        guard let data = try? JSONSerialization.data(
-            withJSONObject: value,
-            // JSONNode 支持顶层标量；显式允许 fragment，避免 Foundation 对 Bool 等值抛出 NSException。
-            options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]
-        ) else {
-            return "null"
+    /// 按 JSON 字符串规则编码，不转义斜杠和非 ASCII 字符。
+    private static func encodeString(_ value: String) -> String {
+        var encoded = "\""
+        encoded.reserveCapacity(value.utf8.count + 2)
+        for scalar in value.unicodeScalars {
+            switch scalar.value {
+            case 0x22:
+                encoded += "\\\""
+            case 0x5C:
+                encoded += "\\\\"
+            case 0x08:
+                encoded += "\\b"
+            case 0x0C:
+                encoded += "\\f"
+            case 0x0A:
+                encoded += "\\n"
+            case 0x0D:
+                encoded += "\\r"
+            case 0x09:
+                encoded += "\\t"
+            case 0x00...0x1F:
+                encoded += String(format: "\\u%04x", scalar.value)
+            default:
+                encoded.unicodeScalars.append(scalar)
+            }
         }
-        return String(data: data, encoding: .utf8) ?? "null"
+        encoded += "\""
+        return encoded
+    }
+}
+
+/// 按原文顺序读取 JSON。重复键保留第一次出现的位置，值用最后一次。
+private struct OrderedJSONReader {
+    private let text: String
+    private var index: String.Index
+
+    init(text: String) {
+        self.text = text
+        self.index = text.startIndex
+    }
+
+    mutating func read() throws(JSONParser.ParseError) -> JSONNode {
+        skipWhitespace()
+        let value = try parseValue()
+        skipWhitespace()
+        guard index == text.endIndex else {
+            throw failure("Invalid JSON.")
+        }
+        return value
+    }
+
+    private mutating func parseValue() throws(JSONParser.ParseError) -> JSONNode {
+        skipWhitespace()
+        guard index < text.endIndex else { throw failure("Invalid JSON.") }
+        switch text[index] {
+        case "{":
+            return try parseObject()
+        case "[":
+            return try parseArray()
+        case "\"":
+            return .string(try parseString())
+        case "t":
+            try expectLiteral("true")
+            return .bool(true)
+        case "f":
+            try expectLiteral("false")
+            return .bool(false)
+        case "n":
+            try expectLiteral("null")
+            return .null
+        default:
+            return try parseNumber()
+        }
+    }
+
+    private mutating func parseObject() throws(JSONParser.ParseError) -> JSONNode {
+        advance()
+        skipWhitespace()
+        var pairs: [(key: String, value: JSONNode)] = []
+        if peek() == "}" {
+            advance()
+            return .object(pairs)
+        }
+        while true {
+            guard peek() == "\"" else { throw failure("Invalid JSON.") }
+            let key = try parseString()
+            skipWhitespace()
+            guard peek() == ":" else { throw failure("Invalid JSON.") }
+            advance()
+            let value = try parseValue()
+            if let existing = pairs.firstIndex(where: { $0.key == key }) {
+                pairs[existing].value = value
+            } else {
+                pairs.append((key: key, value: value))
+            }
+            skipWhitespace()
+            if peek() == "," {
+                advance()
+                skipWhitespace()
+                continue
+            }
+            guard peek() == "}" else { throw failure("Invalid JSON.") }
+            advance()
+            return .object(pairs)
+        }
+    }
+
+    private mutating func parseArray() throws(JSONParser.ParseError) -> JSONNode {
+        advance()
+        skipWhitespace()
+        var items: [JSONNode] = []
+        if peek() == "]" {
+            advance()
+            return .array(items)
+        }
+        while true {
+            items.append(try parseValue())
+            skipWhitespace()
+            if peek() == "," {
+                advance()
+                skipWhitespace()
+                continue
+            }
+            guard peek() == "]" else { throw failure("Invalid JSON.") }
+            advance()
+            return .array(items)
+        }
+    }
+
+    private mutating func parseString() throws(JSONParser.ParseError) -> String {
+        advance()
+        var result = ""
+        while index < text.endIndex {
+            let character = text[index]
+            if character == "\\" {
+                advance()
+                result += try parseEscape()
+            } else if character == "\"" {
+                advance()
+                return result
+            } else if let scalar = character.unicodeScalars.first, scalar.value < 0x20 {
+                throw failure("Invalid JSON.")
+            } else {
+                result.append(character)
+                advance()
+            }
+        }
+        throw failure("Invalid JSON.")
+    }
+
+    private mutating func parseEscape() throws(JSONParser.ParseError) -> String {
+        guard index < text.endIndex else { throw failure("Invalid JSON.") }
+        let character = text[index]
+        advance()
+        switch character {
+        case "\"": return "\""
+        case "\\": return "\\"
+        case "/": return "/"
+        case "b": return "\u{08}"
+        case "f": return "\u{0C}"
+        case "n": return "\n"
+        case "r": return "\r"
+        case "t": return "\t"
+        case "u": return try parseUnicodeEscape()
+        default: throw failure("Invalid JSON.")
+        }
+    }
+
+    private mutating func parseUnicodeEscape() throws(JSONParser.ParseError) -> String {
+        let unit = try parseHex4()
+        if (0xD800...0xDBFF).contains(unit) {
+            guard peek() == "\\" else { throw failure("Invalid JSON.") }
+            advance()
+            guard peek() == "u" else { throw failure("Invalid JSON.") }
+            advance()
+            let low = try parseHex4()
+            guard (0xDC00...0xDFFF).contains(low) else { throw failure("Invalid JSON.") }
+            let scalar = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)
+            guard let unicode = UnicodeScalar(scalar) else { throw failure("Invalid JSON.") }
+            return String(unicode)
+        }
+        guard let unicode = UnicodeScalar(unit) else { throw failure("Invalid JSON.") }
+        return String(unicode)
+    }
+
+    private mutating func parseHex4() throws(JSONParser.ParseError) -> UInt32 {
+        guard let end = text.index(index, offsetBy: 4, limitedBy: text.endIndex) else {
+            throw failure("Invalid JSON.")
+        }
+        guard let value = UInt32(text[index..<end], radix: 16) else {
+            throw failure("Invalid JSON.")
+        }
+        index = end
+        return value
+    }
+
+    private mutating func parseNumber() throws(JSONParser.ParseError) -> JSONNode {
+        let start = index
+        if peek() == "-" { advance() }
+        guard index < text.endIndex, text[index].isNumber else { throw failure("Invalid JSON.") }
+        if text[index] == "0" {
+            advance()
+        } else {
+            while index < text.endIndex, text[index].isNumber { advance() }
+        }
+        if peek() == "." {
+            advance()
+            guard index < text.endIndex, text[index].isNumber else { throw failure("Invalid JSON.") }
+            while index < text.endIndex, text[index].isNumber { advance() }
+        }
+        if peek() == "e" || peek() == "E" {
+            advance()
+            if peek() == "+" || peek() == "-" { advance() }
+            guard index < text.endIndex, text[index].isNumber else { throw failure("Invalid JSON.") }
+            while index < text.endIndex, text[index].isNumber { advance() }
+        }
+        return .number(canonicalNumber(String(text[start..<index])))
+    }
+
+    private func canonicalNumber(_ literal: String) -> String {
+        guard let data = literal.data(using: .utf8),
+              let number = try? JSONSerialization.jsonObject(
+                with: data,
+                options: [.fragmentsAllowed]
+              ) as? NSNumber,
+              CFGetTypeID(number) != CFBooleanGetTypeID() else {
+            return literal
+        }
+        return number.stringValue
+    }
+
+    private mutating func expectLiteral(_ literal: String) throws(JSONParser.ParseError) {
+        guard text[index...].hasPrefix(literal) else { throw failure("Invalid JSON.") }
+        index = text.index(index, offsetBy: literal.count)
+    }
+
+    private mutating func skipWhitespace() {
+        while index < text.endIndex, text[index] == " " || text[index] == "\n"
+            || text[index] == "\r" || text[index] == "\t" {
+            advance()
+        }
+    }
+
+    private func peek() -> Character? {
+        index < text.endIndex ? text[index] : nil
+    }
+
+    private mutating func advance() {
+        index = text.index(after: index)
+    }
+
+    private func failure(_ detail: String) -> JSONParser.ParseError {
+        .invalidJSON(detail: detail, byteOffset: text[..<index].utf8.count)
     }
 }

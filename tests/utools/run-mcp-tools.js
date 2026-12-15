@@ -37,8 +37,8 @@ assertEqual(tools.MAX_TEXT_BYTES, 2000000, "byte limit");
 
 assertEqual(
   tools.jsonFormat({ text: '{"b":1,"a":2}', indent: "twoSpaces" }),
-  '{\n  "a": 2,\n  "b": 1\n}',
-  "format twoSpaces sorts keys"
+  '{\n  "b": 1,\n  "a": 2\n}',
+  "format twoSpaces keeps source key order"
 );
 assertEqual(
   tools.jsonFormat({ text: '{"a":1}' }),

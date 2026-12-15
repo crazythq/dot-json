@@ -13,8 +13,8 @@ struct JSONParserTests {
             return
         }
         #expect(pairs.count == 2)
-        #expect(pairs[0].key == "age")
-        #expect(pairs[1].key == "name")
+        #expect(pairs[0].key == "name")
+        #expect(pairs[1].key == "age")
     }
 
     @Test func parseArray() throws {
@@ -185,6 +185,19 @@ struct JSONParserTests {
         guard case .bool(let f) = byKey["f"] else { Issue.record("f"); return }
         #expect(t == true)
         #expect(f == false)
+    }
+
+    @Test func parseKeepsFirstKeyPositionWhenDuplicate() throws {
+        let node = try JSONParser.parse(#"{"a":1,"b":2,"a":3}"#)
+        guard case .object(let pairs) = node,
+              case .number(let a) = pairs[0].value,
+              case .number(let b) = pairs[1].value else {
+            Issue.record("Expected object")
+            return
+        }
+        #expect(pairs.map(\.key) == ["a", "b"])
+        #expect(a == "3")
+        #expect(b == "2")
     }
 
     @Test func parseNullValue() throws {

@@ -44,9 +44,8 @@ struct TreeDataSourceTests {
     @Test func isExpandableForContainers() throws {
         let tree = JSONTree(root: try JSONParser.parse(#"{"obj":{"inner":1},"arr":[1,2],"str":"x"}"#))
         let rootItem = tree.child(of: nil, at: 0)!
-        // Sorted: "arr"(0), "obj"(1), "str"(2)
-        guard let arrItem = tree.child(of: rootItem, at: 0),
-              let objItem = tree.child(of: rootItem, at: 1),
+        guard let objItem = tree.child(of: rootItem, at: 0),
+              let arrItem = tree.child(of: rootItem, at: 1),
               let strItem = tree.child(of: rootItem, at: 2) else {
             Issue.record("Expected children")
             return
@@ -59,8 +58,8 @@ struct TreeDataSourceTests {
     @Test func emptyContainerIsExpandable() throws {
         let tree = JSONTree(root: try JSONParser.parse(#"{"emptyObj":{},"emptyArr":[]}"#))
         let rootItem = tree.child(of: nil, at: 0)!
-        let emptyArr = tree.child(of: rootItem, at: 0)! // "emptyArr"(0)
-        let emptyObj = tree.child(of: rootItem, at: 1)! // "emptyObj"(1)
+        let emptyObj = tree.child(of: rootItem, at: 0)!
+        let emptyArr = tree.child(of: rootItem, at: 1)!
         #expect(tree.isExpandable(emptyArr) == true)
         #expect(tree.isExpandable(emptyObj) == true)
     }
