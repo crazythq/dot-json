@@ -31,10 +31,13 @@ public enum JSONRepairer {
         }
     }
 
-    /// 把可确定修复的输入转换为标准 JSON，同时保留原排版。
+    /// 把可确定修复的输入转换为标准 JSON。
     ///
-    /// - Parameter input: 标准 JSON、Python `dict/list` 文本或单块 AI 包装文本。
-    /// - Returns: 只完成必要语法修复的 JSON；合法输入原样返回。
+    /// 合法 JSON 原样返回。整段 `{键=值}` 或同类数组先按键值规则修复；
+    /// 多段顶层值各占一行。都不匹配时，再抽取唯一候选并做 Python 字面量修复。
+    ///
+    /// - Parameter input: 标准 JSON、`{键=值}`、Python `dict/list` 或单块 AI 包装文本。
+    /// - Returns: 修复后的 JSON；合法输入原样返回。多段时用换行连接。
     /// - Throws: 输入含多个候选、使用不支持语法或修复后仍无效时抛出 `RepairError`。
     public static func repair(_ input: String) throws(RepairError) -> String {
         // 合法 JSON 必须走零修改快路径，避免 repair 意外承担格式化职责。
@@ -42,7 +45,14 @@ public enum JSONRepairer {
             return input
         }
 
+        if let equalsRepaired = try KeyValueLiteralRepairer.repair(input) {
+            return equalsRepaired
+        }
+
         let candidate = try JSONCandidateExtractor.extractUnique(from: input)
+        if let equalsRepaired = try KeyValueLiteralRepairer.repair(candidate.text) {
+            return equalsRepaired
+        }
         let repaired = try PythonLiteralRepairer.repair(candidate.text)
         guard (try? JSONFormatter.validate(repaired)) != nil else {
             throw RepairError(
