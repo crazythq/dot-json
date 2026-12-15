@@ -58,7 +58,7 @@
   ],
   "tools": {
     "json_format": {
-      "description": "把 JSON 文本格式化并按键名排序。indent 可选 twoSpaces、fourSpaces、tab，缺省 fourSpaces。只处理传入文本，不读不写文件。",
+      "description": "把 JSON 文本格式化，键顺序与原文一致。indent 可选 twoSpaces、fourSpaces、tab，缺省 fourSpaces。只处理传入文本，不读不写文件。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

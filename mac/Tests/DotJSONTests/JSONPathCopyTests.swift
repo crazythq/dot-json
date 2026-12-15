@@ -42,7 +42,7 @@ struct JSONPathCopyTests {
         let dataItem = tree.child(of: rootItem, at: 0)!     // "data"
         let usersItem = tree.child(of: dataItem, at: 0)!     // "users"
         let user0Item = tree.child(of: usersItem, at: 0)!    // [0]
-        let nameItem = tree.child(of: user0Item, at: 1)!    // "name" (sorted: id=0, name=1)
+        let nameItem = tree.child(of: user0Item, at: 1)!
         #expect(nameItem.jsonPath == "$.data.users[0].name")
     }
 }

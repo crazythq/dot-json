@@ -100,7 +100,6 @@ extension JSONNode {
                     pairs[index].value = child
                 } else if tail.isEmpty {
                     pairs.append((key: key, value: value))
-                    pairs.sort { $0.key < $1.key }
                 } else {
                     let scaffold: JSONNode = switch tail.components.first {
                     case .index?: .array([])
@@ -108,7 +107,6 @@ extension JSONNode {
                     }
                     let created = try scaffold.setting(value, at: tail)
                     pairs.append((key: key, value: created))
-                    pairs.sort { $0.key < $1.key }
                 }
                 return .object(pairs)
             case .index:

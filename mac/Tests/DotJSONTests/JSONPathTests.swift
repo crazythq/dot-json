@@ -7,9 +7,8 @@ struct JSONPathTests {
 
     @Test func objectChildKey() throws {
         let node = try JSONParser.parse(#"{"name":"Alice","age":30}"#)
-        // Sorted keys: "age"(0), "name"(1)
-        #expect(node.childPathComponent(at: 0) == ".age")
-        #expect(node.childPathComponent(at: 1) == ".name")
+        #expect(node.childPathComponent(at: 0) == ".name")
+        #expect(node.childPathComponent(at: 1) == ".age")
     }
 
     @Test func arrayChildIndex() throws {
