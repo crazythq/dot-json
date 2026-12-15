@@ -53,6 +53,22 @@ struct EditorViewModelTests {
         #expect(vm.errorMessage == nil)
     }
 
+    @Test func formatRepairsEqualsObject() {
+        let vm = EditorViewModel()
+        vm.rawText = "{fileName=12.1签字单.zip, sessionName=null, msgSender=9000001632669}"
+
+        vm.format()
+
+        #expect(vm.errorMessage == nil)
+        #expect(vm.rawText == """
+        {
+            "fileName": "12.1签字单.zip",
+            "msgSender": "9000001632669",
+            "sessionName": null
+        }
+        """)
+    }
+
     @Test func formatRejectsUnquotedKeysInsteadOfGuessing() {
         let vm = EditorViewModel()
         let input = """

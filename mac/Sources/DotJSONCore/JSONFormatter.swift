@@ -35,6 +35,17 @@ public enum JSONFormatter {
     /// - Returns: 格式化后的 JSON。
     /// - Throws: 输入不是合法 JSON 时抛出 Foundation 解析错误。
     public static func format(_ json: String, indent: Indent = .fourSpaces) throws -> String {
+        if (try? validate(json)) != nil {
+            return try formatSingle(json, indent: indent)
+        }
+        if let lines = independentJSONLines(json) {
+            return try lines.map { try formatSingle($0, indent: indent) }.joined(separator: "\n")
+        }
+        return try formatSingle(json, indent: indent)
+    }
+
+    /// 格式化单个 JSON 值。
+    private static func formatSingle(_ json: String, indent: Indent) throws -> String {
         let data = try validate(json)
         let object = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
         return try prettyPrint(object, indent: indent.rawValue)
@@ -51,6 +62,17 @@ public enum JSONFormatter {
     /// - Returns: 压缩后的 JSON。
     /// - Throws: 输入不是合法 JSON 时抛出 Foundation 解析错误。
     public static func minify(_ json: String) throws -> String {
+        if (try? validate(json)) != nil {
+            return try minifySingle(json)
+        }
+        if let lines = independentJSONLines(json) {
+            return try lines.map { try minifySingle($0) }.joined(separator: "\n")
+        }
+        return try minifySingle(json)
+    }
+
+    /// 压缩单个 JSON 值。
+    private static func minifySingle(_ json: String) throws -> String {
         let data = try validate(json)
         let object = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
         let compact = try JSONSerialization.data(
@@ -58,6 +80,18 @@ public enum JSONFormatter {
             options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]
         )
         return String(data: compact, encoding: .utf8) ?? json
+    }
+
+    /// 每一非空行都是 JSON 时返回这些行；否则返回 nil。
+    private static func independentJSONLines(_ json: String) -> [String]? {
+        let lines = json
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard lines.count >= 2, lines.allSatisfy({ (try? validate($0)) != nil }) else {
+            return nil
+        }
+        return lines
     }
 
     /// 校验 JSON 并返回原始 UTF-8 数据。

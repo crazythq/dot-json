@@ -19,6 +19,35 @@ struct JSONFormatterTests {
         #expect(result.contains("\t"))
     }
 
+    @Test func formatFormatsEachJSONLine() throws {
+        let input = "{\"b\":\"2\"}\n{\"a\":\"1\"}"
+        let result = try JSONFormatter.format(input)
+        #expect(result == """
+        {
+            "b": "2"
+        }
+        {
+            "a": "1"
+        }
+        """)
+    }
+
+    @Test func minifyCompactsEachJSONLine() throws {
+        let input = """
+        {
+            "b": 2
+        }
+        {
+            "a": 1
+        }
+        """
+        #expect(throws: (any Error).self) {
+            try JSONFormatter.minify(input)
+        }
+        let lines = "{\"b\":2}\n{\"a\":1}"
+        #expect(try JSONFormatter.minify(lines) == "{\"b\":2}\n{\"a\":1}")
+    }
+
     @Test func minifyCompact() throws {
         let input = """
         {

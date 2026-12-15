@@ -79,7 +79,7 @@
     return encodeLeaf(value);
   }
 
-  function format(text, indentKey) {
+  function formatSingle(text, indentKey) {
     const parsed = tryParse(text);
     if (!parsed.ok) {
       throw new Error(parsed.error);
@@ -88,12 +88,36 @@
     return prettyPrint(parsed.value, indent, 0);
   }
 
-  function minify(text) {
+  function minifySingle(text) {
     const parsed = tryParse(text);
     if (!parsed.ok) {
       throw new Error(parsed.error);
     }
     return JSON.stringify(parsed.value);
+  }
+
+  /** 每一非空行都是 JSON 时返回这些行。 */
+  function independentJSONLines(text) {
+    const lines = String(text)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    if (lines.length < 2 || !lines.every((line) => tryParse(line).ok)) return null;
+    return lines;
+  }
+
+  function format(text, indentKey) {
+    if (tryParse(text).ok) return formatSingle(text, indentKey);
+    const lines = independentJSONLines(text);
+    if (lines) return lines.map((line) => formatSingle(line, indentKey)).join("\n");
+    return formatSingle(text, indentKey);
+  }
+
+  function minify(text) {
+    if (tryParse(text).ok) return minifySingle(text);
+    const lines = independentJSONLines(text);
+    if (lines) return lines.map((line) => minifySingle(line)).join("\n");
+    return minifySingle(text);
   }
 
   /** 解析完整三反引号围栏；仅接受空 / json / python 标签。 */
@@ -207,17 +231,331 @@
     return balanced[0];
   }
 
-  /** 保守修复：Markdown 围栏、True/False/None、尾逗号、单引号键/值（确定性子集）。 */
-  function repair(input) {
-    const original = String(input ?? "").replace(/^\uFEFF/, "");
-    if (tryParse(original).ok) return original;
+  function isWs(ch) {
+    return typeof ch === "string" && /\s/.test(ch);
+  }
 
-    const candidate = extractUnique(original);
-    if (tryParse(candidate).ok) return candidate;
+  function isLooseBracket(ch) {
+    return ch === "{" || ch === "}" || ch === "[" || ch === "]";
+  }
 
+  /** 配对括号的结束位置（不含该字符）。字符串内的括号忽略。 */
+  function matchEnd(text, start) {
+    const from = start == null ? 0 : start;
+    if (from >= text.length) return null;
+    const opening = text[from];
+    if (opening !== "{" && opening !== "[") return null;
+    const stack = [];
+    let quote = null;
+    let escaped = false;
+    for (let i = from; i < text.length; i += 1) {
+      const character = text[i];
+      if (quote) {
+        if (escaped) escaped = false;
+        else if (character === "\\") escaped = true;
+        else if (character === quote) quote = null;
+        continue;
+      }
+      if (character === '"' || character === "'") {
+        quote = character;
+        continue;
+      }
+      if (character === "{" || character === "[") {
+        stack.push(character);
+      } else if (character === "}" || character === "]") {
+        const open = stack.pop();
+        const matched = (open === "{" && character === "}") || (open === "[" && character === "]");
+        if (!matched) return null;
+        if (stack.length === 0) return i + 1;
+      }
+    }
+    return null;
+  }
+
+  /** 深度为 1 的 `=` 才是键值分隔符。 */
+  function hasStructuralEquals(text) {
+    let depth = 0;
+    let quote = null;
+    let escaped = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const character = text[i];
+      if (quote) {
+        if (escaped) escaped = false;
+        else if (character === "\\") escaped = true;
+        else if (character === quote) quote = null;
+        continue;
+      }
+      if (character === '"' || character === "'") {
+        quote = character;
+        continue;
+      }
+      if (character === "{" || character === "[") {
+        depth += 1;
+        continue;
+      }
+      if (character === "}" || character === "]") {
+        depth = Math.max(0, depth - 1);
+        continue;
+      }
+      if (character === "=" && depth === 1) return true;
+    }
+    return false;
+  }
+
+  function splitTopLevel(text) {
+    const parts = [];
+    let index = 0;
+    while (index < text.length) {
+      while (index < text.length && (isWs(text[index]) || text[index] === ",")) index += 1;
+      if (index >= text.length) break;
+      if (text[index] !== "{" && text[index] !== "[") return null;
+      const end = matchEnd(text, index);
+      if (end == null) return null;
+      parts.push(text.slice(index, end));
+      index = end;
+    }
+    return parts.length ? parts : null;
+  }
+
+  function isWrapper(text) {
+    if (text[0] !== "{" || text[text.length - 1] !== "}") return false;
+    if (matchEnd(text) !== text.length) return false;
+    const inner = text.slice(1, -1).trim();
+    if (inner[0] !== "{" && inner[0] !== "[") return false;
+    return !hasStructuralEquals(text);
+  }
+
+  function peelOuter(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return null;
+    if (trimmed[0] === "}" || trimmed[0] === "]") return trimmed.slice(1).trim();
+    if (isWrapper(trimmed)) return trimmed.slice(1, -1).trim();
+    if (matchEnd(trimmed) == null) {
+      const rest = trimmed.slice(1).trim();
+      if ((trimmed[0] === "{" || trimmed[0] === "[") && (rest[0] === "{" || rest[0] === "[")) {
+        return rest;
+      }
+      return null;
+    }
+    const end = matchEnd(trimmed);
+    if (end != null && end < trimmed.length) {
+      const rest = trimmed.slice(end).trim();
+      const last = trimmed[trimmed.length - 1];
+      if (rest && [...rest].every(isLooseBracket) && isLooseBracket(last)) {
+        return trimmed.slice(0, -1).trim();
+      }
+    }
+    return null;
+  }
+
+  function skipWs(state) {
+    while (state.index < state.text.length && isWs(state.text[state.index])) state.index += 1;
+  }
+
+  function peekAt(state) {
+    return state.index < state.text.length ? state.text[state.index] : "";
+  }
+
+  function consumeAt(state, expected) {
+    if (peekAt(state) !== expected) return false;
+    state.index += 1;
+    return true;
+  }
+
+  function isEmptyObject(text) {
+    return text[0] === "{" && text[text.length - 1] === "}" && text.slice(1, -1).trim() === "";
+  }
+
+  function parseEquals(text) {
+    const state = { text, index: 0 };
+    skipWs(state);
+    const value = parseEqualsValue(state, false);
+    skipWs(state);
+    if (state.index !== text.length) {
+      throw new Error("Input cannot be repaired without guessing.");
+    }
+    return value;
+  }
+
+  function parseEqualsValue(state, inArray) {
+    skipWs(state);
+    if (peekAt(state) === "{") {
+      const end = matchEnd(state.text, state.index);
+      if (end == null) throw new Error("Input cannot be repaired without guessing.");
+      const slice = state.text.slice(state.index, end);
+      if (hasStructuralEquals(slice) || isEmptyObject(slice)) return parseEqualsObject(state);
+      state.index = end;
+      return JSON.stringify(slice);
+    }
+    if (peekAt(state) === "[") return parseEqualsArray(state);
+    return parseEqualsScalar(state, inArray);
+  }
+
+  function parseEqualsObject(state) {
+    if (!consumeAt(state, "{")) throw new Error("Input cannot be repaired without guessing.");
+    skipWs(state);
+    if (consumeAt(state, "}")) return "{}";
+    const pairs = [];
+    while (state.index < state.text.length) {
+      skipWs(state);
+      const key = readEqualsKey(state);
+      if (!consumeAt(state, "=")) throw new Error("Input cannot be repaired without guessing.");
+      const value = parseEqualsValue(state, false);
+      const existing = pairs.findIndex((pair) => pair[0] === key);
+      if (existing >= 0) pairs[existing][1] = value;
+      else pairs.push([key, value]);
+      skipWs(state);
+      if (consumeAt(state, ",")) {
+        skipWs(state);
+        if (consumeAt(state, "}")) break;
+        continue;
+      }
+      if (!consumeAt(state, "}")) throw new Error("Input cannot be repaired without guessing.");
+      break;
+    }
+    return `{${pairs.map((pair) => `${JSON.stringify(pair[0])}:${pair[1]}`).join(",")}}`;
+  }
+
+  function parseEqualsArray(state) {
+    if (!consumeAt(state, "[")) throw new Error("Input cannot be repaired without guessing.");
+    skipWs(state);
+    if (consumeAt(state, "]")) return "[]";
+    const items = [];
+    while (state.index < state.text.length) {
+      items.push(parseEqualsValue(state, true));
+      skipWs(state);
+      if (consumeAt(state, ",")) {
+        skipWs(state);
+        if (consumeAt(state, "]")) break;
+        continue;
+      }
+      if (!consumeAt(state, "]")) throw new Error("Input cannot be repaired without guessing.");
+      break;
+    }
+    return `[${items.join(",")}]`;
+  }
+
+  function readEqualsKey(state) {
+    const start = state.index;
+    while (state.index < state.text.length) {
+      const character = state.text[state.index];
+      if (character === "=" || character === "}" || character === ",") break;
+      state.index += 1;
+    }
+    const key = state.text.slice(start, state.index).trim();
+    if (!key) throw new Error("Object key is empty.");
+    return key;
+  }
+
+  function commaEndsObjectValue(state) {
+    let cursor = state.index + 1;
+    while (cursor < state.text.length && isWs(state.text[cursor])) cursor += 1;
+    if (cursor >= state.text.length || state.text[cursor] === "}" || state.text[cursor] === "]") {
+      return true;
+    }
+    let keyEnd = cursor;
+    while (keyEnd < state.text.length) {
+      const character = state.text[keyEnd];
+      if (character === "=") return state.text.slice(cursor, keyEnd).trim().length > 0;
+      if (
+        character === "," ||
+        character === "}" ||
+        character === "]" ||
+        character === "{" ||
+        character === "["
+      ) {
+        return false;
+      }
+      keyEnd += 1;
+    }
+    return false;
+  }
+
+  function parseEqualsScalar(state, inArray) {
+    const start = state.index;
+    let end = state.index;
+    while (state.index < state.text.length) {
+      const character = state.text[state.index];
+      if (character === "=") throw new Error("Equals sign inside a value cannot be repaired.");
+      if (character === ",") {
+        if (inArray || commaEndsObjectValue(state)) break;
+        state.index += 1;
+        end = state.index;
+        continue;
+      }
+      if (character === "}" || character === "]") break;
+      state.index += 1;
+      end = state.index;
+    }
+    const raw = state.text.slice(start, end).trim();
+    if (inArray && !raw) throw new Error("Input cannot be repaired without guessing.");
+    if (!raw) return '""';
+    if (raw === "null") return "null";
+    return JSON.stringify(raw);
+  }
+
+  function repairEqualsPart(part) {
+    let text = part.trim();
+    for (let n = 0; n < 16; n += 1) {
+      const peeled = peelOuter(text);
+      if (peeled == null || peeled === text) break;
+      const nested = splitTopLevel(peeled);
+      if (nested && nested.length > 1) return joinEqualsParts(nested);
+      text = peeled;
+    }
+    if (tryParse(text).ok) return text;
+    if (!hasStructuralEquals(text)) {
+      try {
+        const repaired = repairPythonLiteral(text);
+        if (tryParse(repaired).ok) return repaired;
+      } catch (error) {
+        if (text[0] === "[") return parseEquals(text);
+        throw error;
+      }
+    }
+    return parseEquals(text);
+  }
+
+  function joinEqualsParts(parts) {
+    return parts.map((part) => repairEqualsPart(part)).join("\n");
+  }
+
+  function convertKeyValue(layout) {
+    const trimmed = layout.trim();
+    const parts = splitTopLevel(trimmed);
+    if (!parts) return null;
+    if (parts.length === 1 && !hasStructuralEquals(parts[0])) {
+      try {
+        const repaired = repairPythonLiteral(layout);
+        if (!tryParse(repaired).ok) return null;
+        return repaired;
+      } catch (error) {
+        if (parts[0][0] !== "[") throw error;
+        return parseEquals(parts[0]);
+      }
+    }
+    return joinEqualsParts(parts);
+  }
+
+  /** 文本不属于键值语法时返回 null。 */
+  function repairKeyValue(input) {
+    let layout = input.charCodeAt(0) === 0xfeff ? input.slice(1) : input;
+    for (let n = 0; n < 64; n += 1) {
+      const trimmed = layout.trim();
+      const peeled = peelOuter(trimmed);
+      if (peeled != null && peeled !== trimmed) {
+        layout = peeled;
+        continue;
+      }
+      return convertKeyValue(layout);
+    }
+    return null;
+  }
+
+  /** 单引号、True/False/None、尾逗号。结果不一定是合法 JSON。 */
+  function repairPythonLiteral(src) {
     let out = "";
     let i = 0;
-    const src = candidate;
 
     while (i < src.length) {
       const ch = src[i];
@@ -297,6 +635,22 @@
       i += 1;
     }
 
+    return out;
+  }
+
+  /** 合法 JSON 原样返回。键值文本优先，其余再走 Python 字面量修复。 */
+  function repair(input) {
+    const original = String(input ?? "").replace(/^\uFEFF/, "");
+    if (tryParse(original).ok) return original;
+
+    const equals = repairKeyValue(original);
+    if (equals != null) return equals;
+
+    const candidate = extractUnique(original);
+    const equalsCandidate = repairKeyValue(candidate);
+    if (equalsCandidate != null) return equalsCandidate;
+
+    const out = repairPythonLiteral(candidate);
     if (!tryParse(out).ok) {
       throw new Error("Input cannot be repaired without guessing.");
     }
