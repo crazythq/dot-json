@@ -671,14 +671,15 @@
 
   function saveSearchToDoc(doc) {
     if (!doc) return;
-    doc.editorSearchQuery = els.editorSearch ? String(editorSearchValue() || "") : "";
+    // 旧的常驻查找框已去掉，按当前查找条保存，切回标签时才能还原。
+    doc.editorSearchQuery = String(editorSearchValue() || "");
     doc.treeSearchQuery = els.treeSearch ? String(els.treeSearch.value || "") : "";
   }
 
   function restoreSearchFromDoc(doc) {
     const editorQ = doc && doc.editorSearchQuery != null ? String(doc.editorSearchQuery) : "";
     const treeQ = doc && doc.treeSearchQuery != null ? String(doc.treeSearchQuery) : "";
-    if (els.editorSearch) editorSearchValue() = editorQ;
+    setEditorSearchValue(editorQ);
     if (els.treeSearch) els.treeSearch.value = treeQ;
     state.editorSearchApplied = editorQ;
     state.treeSearchApplied = treeQ;
