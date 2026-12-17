@@ -40,14 +40,16 @@ struct ToolbarViewTests {
     @Test func allEightActionsUseToolbarActionHelpersWithoutControlGroup() throws {
         let source = try toolbarSource()
 
-        #expect(source.contains("toolbarActionButton(\"Format\", systemImage: \"text.alignleft\")"))
-        #expect(source.contains("toolbarActionButton(\"Minify\", systemImage: \"text.aligncenter\")"))
+        #expect(source.contains("toolbarActionButton(\"Format\", systemImage: \"text.alignleft\", action: onFormat)"))
+        #expect(source.contains("toolbarActionButton(\"Minify\", systemImage: \"text.aligncenter\", action: onMinify)"))
         #expect(source.contains("toolbarVerticalMenuButton("))
         #expect(source.contains("title: \"Export\""))
-        #expect(source.contains("toolbarActionButton(\"Clear\", systemImage: \"trash\")"))
-        #expect(source.contains("toolbarActionButton(\"Paste\", systemImage: \"doc.on.clipboard\")"))
-        #expect(source.contains("toolbarActionButton(\"Copy\", systemImage: \"doc.on.doc\")"))
-        #expect(source.contains("toolbarActionButton(\"Import\", systemImage: \"square.and.arrow.down\")"))
+        #expect(source.contains("toolbarActionButton(\"Clear\", systemImage: \"trash\", action: onClear)"))
+        #expect(source.contains("toolbarActionButton(\"Paste\", systemImage: \"doc.on.clipboard\", action: onPaste)"))
+        #expect(source.contains("toolbarActionButton(\"Copy\", systemImage: \"doc.on.doc\", action: onCopy)"))
+        #expect(source.contains("toolbarActionButton(\"Import\", systemImage: \"square.and.arrow.down\", action: onImport)"))
+        #expect(source.contains("struct ToolbarActionStrip: View"))
+        #expect(source.contains("ToolbarOverflowPlanner.plan("))
         #expect(!source.contains("ControlGroup"))
         #expect(!source.contains("ToolbarItemGroup"))
         #expect(!source.contains(".labelStyle(.titleAndIcon)"))
@@ -78,7 +80,7 @@ struct ToolbarViewTests {
         #expect(yaml!.lowerBound < toml!.lowerBound)
     }
 
-    @Test func convertAndExportUseHybridVerticalMenuAndOverflowSubmenu() throws {
+    @Test func convertAndExportUseHybridVerticalMenuAndCustomOverflow() throws {
         let source = try toolbarSource()
 
         #expect(source.contains("struct ToolbarHybridMenuButton: View"))
@@ -89,6 +91,8 @@ struct ToolbarViewTests {
         #expect(!source.contains("toolbarMenuActionLabel"))
         #expect(!source.contains(".menuStyle(.borderlessButton)"))
         #expect(source.contains("toolbarVerticalMenuButton("))
+        #expect(source.contains("Text(\"»\")"))
+        #expect(source.contains(".popover(isPresented: $overflowPresented"))
     }
 
     @Test func toolbarProvidesJSONImportAction() throws {
@@ -110,12 +114,17 @@ struct ToolbarViewTests {
         #expect(source.contains("static let iconOnlyHitSize: CGFloat = 28"))
     }
 
-    @Test func toolbarIconLabelsKeepNativeLabelSemanticsForOverflowMenuRows() throws {
+    @Test func customOverflowKeepsActionsOutOfSystemOverflowMenu() throws {
         let source = try toolbarSource()
 
-        #expect(source.contains("Label(title, systemImage: systemImage)"))
+        #expect(source.contains("struct ToolbarActionStrip: View"))
+        #expect(source.contains("ToolbarOverflowPlanner"))
+        #expect(source.contains(".keyboardShortcut(\"v\", modifiers: [.command, .shift])"))
+        #expect(source.contains("Toggle(\"Show Text\""))
         #expect(source.contains(".accessibilityLabel(title)"))
         #expect(source.contains("ToolbarHybridMenuButton"))
+        #expect(source.contains("Text(\"»\")"))
+        #expect(source.contains("allowsHitTesting(false)"))
     }
 
     @Test func contentViewPassesWindowWidthToToolbar() throws {
@@ -140,3 +149,4 @@ struct ToolbarViewTests {
         #expect(source.contains(".frame(minWidth: 10)"))
     }
 }
+
