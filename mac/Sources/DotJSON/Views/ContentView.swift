@@ -1,11 +1,131 @@
 import SwiftUI
 import AppKit
 
-private struct MainWindowContentWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat { .greatestFiniteMagnitude }
 
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
+/// 窗口内容宽度。SwiftUI preference 在这套窗口里只会停在默认值，工具栏会一直按“很宽”排，窄窗时整组被系统 » 收走。
+private struct WindowContentWidthReader: NSViewRepresentable {
+    var onChange: (CGFloat) -> Void
+
+    func makeNSView(context: Context) -> WidthView {
+        let view = WidthView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateNSView(_ nsView: WidthView, context: Context) {
+        nsView.onChange = onChange
+        nsView.report()
+    }
+
+    final class WidthView: NSView {
+        var onChange: ((CGFloat) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            report()
+        }
+
+        override func layout() {
+            super.layout()
+            report()
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            report()
+        }
+
+        func report() {
+            guard let window else { return }
+            let width = window.contentLayoutRect.width
+            DispatchQueue.main.async { [weak self] in
+                self?.onChange?(width)
+            }
+        }
+    }
+}
+
+
+/// 操作条放进标题栏右侧附件，不进 NSToolbar。
+/// 系统工具栏在窗口一下子变窄时会把整组收进 » 菜单，菜单里的悬停和按下是同一种高亮。
+private struct TitlebarToolbarInstaller: NSViewRepresentable {
+    var windowWidth: CGFloat
+    @Environment(WorkspaceViewModel.self) private var workspace
+
+    func makeNSView(context: Context) -> InstallerView {
+        let view = InstallerView()
+        view.workspace = workspace
+        view.windowWidth = windowWidth
+        return view
+    }
+
+    func updateNSView(_ nsView: InstallerView, context: Context) {
+        nsView.workspace = workspace
+        nsView.windowWidth = windowWidth
+        nsView.installIfNeeded()
+        nsView.refreshRoot()
+    }
+
+    final class InstallerView: NSView {
+        var workspace: WorkspaceViewModel?
+        var windowWidth: CGFloat = .greatestFiniteMagnitude
+        private weak var installedWindow: NSWindow?
+        private var accessory: NSTitlebarAccessoryViewController?
+        private var hosting: NSHostingView<AnyView>?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            installIfNeeded()
+            refreshRoot()
+        }
+
+        func installIfNeeded() {
+            guard let window, let workspace else { return }
+            if installedWindow === window, accessory != nil { return }
+            if let accessory, let installedWindow,
+               let index = installedWindow.titlebarAccessoryViewControllers.firstIndex(of: accessory) {
+                installedWindow.removeTitlebarAccessoryViewController(at: index)
+            }
+            let root = AnyView(
+                ToolbarView(windowWidth: windowWidth)
+                    .environment(workspace)
+            )
+            let hosting = NSHostingView(rootView: root)
+            hosting.translatesAutoresizingMaskIntoConstraints = false
+            let container = NSView()
+            container.addSubview(hosting)
+            NSLayoutConstraint.activate([
+                hosting.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 6),
+                hosting.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+                hosting.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            ])
+            let accessory = NSTitlebarAccessoryViewController()
+            accessory.layoutAttribute = .right
+            accessory.view = container
+            window.addTitlebarAccessoryViewController(accessory)
+            self.hosting = hosting
+            self.accessory = accessory
+            self.installedWindow = window
+            resizeAccessory()
+        }
+
+        func refreshRoot() {
+            guard let workspace, let hosting else { return }
+            hosting.rootView = AnyView(
+                ToolbarView(windowWidth: windowWidth)
+                    .environment(workspace)
+            )
+            resizeAccessory()
+        }
+
+        private func resizeAccessory() {
+            guard let hosting, let accessory else { return }
+            hosting.layoutSubtreeIfNeeded()
+            let fitting = hosting.fittingSize
+            let width = max(fitting.width + 14, 36)
+            let height = max(fitting.height, 28)
+            accessory.view.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        }
     }
 }
 
@@ -57,19 +177,22 @@ struct ContentView: View {
             }
         }
         .background {
-            GeometryReader { geometry in
-                Color.clear.preference(
-                    key: MainWindowContentWidthKey.self,
-                    value: geometry.size.width
-                )
+            WindowContentWidthReader { width in
+                if width > 0, abs(width - mainWindowContentWidth) > 0.5 {
+                    mainWindowContentWidth = width
+                }
             }
         }
-        .onPreferenceChange(MainWindowContentWidthKey.self) { width in
-            mainWindowContentWidth = width
-        }
         .background(Color(hex: "#1a1a1a"))
+        .background {
+            TitlebarToolbarInstaller(windowWidth: mainWindowContentWidth)
+                .environment(workspace)
+        }
         .toolbar {
-            ToolbarView(windowWidth: mainWindowContentWidth)
+            // 保留工具栏高度和左侧标题，但不放会进系统 » 的操作项。
+            ToolbarItem(placement: .automatic) {
+                Color.clear.frame(width: 0, height: 0)
+            }
         }
         .onOpenURL { url in
             workspace.openDocuments([url])

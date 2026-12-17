@@ -28,7 +28,8 @@ enum ToolbarOverflowPlanner {
     /// 自定义 » 按钮在 icon-only 下的占位宽度。
     static let overflowButtonWidth: CGFloat = 28
     /// 从窗口内容宽度里预留标题区/交通灯，避免条带自估过宽。
-    static let windowChromeReserve: CGFloat = 200
+    /// 标题在左侧，操作条在右侧。实测窗口约 520 宽时，八个图标按钮仍按 window-200 估算为放得下，系统却把整组收进 »。预留加大到 300，让自定义 » 先出现。
+    static let windowChromeReserve: CGFloat = 300
 
     /// 有标题时各按钮估算宽度（含内边距）；与竖排标签视觉接近即可。
     static func estimatedWidth(for action: ToolbarActionID, showsText: Bool) -> CGFloat {

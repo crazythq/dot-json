@@ -20,7 +20,7 @@ enum ToolbarMetrics {
 }
 
 /// 八个操作收在同一 `ToolbarItem` 里，由自定义条决定可见/»；避免系统 » 接管。
-struct ToolbarView: ToolbarContent {
+struct ToolbarView: View {
     /// Main editor width; used to hide captions and drive custom overflow.
     var windowWidth: CGFloat = .greatestFiniteMagnitude
 
@@ -31,9 +31,8 @@ struct ToolbarView: ToolbarContent {
         toolbarShowsText && windowWidth >= ToolbarMetrics.hideTextBelowWidth
     }
 
-    var body: some ToolbarContent {
-        ToolbarItem {
-            ToolbarActionStrip(
+    var body: some View {
+        ToolbarActionStrip(
                 windowWidth: windowWidth,
                 showsToolbarText: showsToolbarText,
                 toolbarShowsText: $toolbarShowsText,
@@ -45,8 +44,7 @@ struct ToolbarView: ToolbarContent {
                 onCopy: { copyToClipboard() },
                 onImport: { importDocument() },
                 exportEntries: exportEntries
-            )
-        }
+        )
     }
 
     private var convertEntries: [ToolbarMenuEntry] {

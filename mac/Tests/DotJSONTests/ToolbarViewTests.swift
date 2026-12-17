@@ -135,7 +135,9 @@ struct ToolbarViewTests {
             .appendingPathComponent("Sources/DotJSON/Views/ContentView.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
 
-        #expect(source.contains("ToolbarView(windowWidth: mainWindowContentWidth)"))
+        #expect(source.contains("TitlebarToolbarInstaller(windowWidth: mainWindowContentWidth)"))
+        #expect(source.contains("ToolbarView(windowWidth: windowWidth)"))
+        #expect(!source.contains("ToolbarView(windowWidth: mainWindowContentWidth)"))
     }
 
     @Test func splitPanesAllowTenPointMinimumWidth() throws {

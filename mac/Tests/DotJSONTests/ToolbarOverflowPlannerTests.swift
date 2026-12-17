@@ -25,7 +25,7 @@ struct ToolbarOverflowPlannerTests {
     }
 
     @Test func stripBudgetSubtractsChromeReserve() {
-        #expect(ToolbarOverflowPlanner.stripBudget(windowWidth: 500) == 300)
+        #expect(ToolbarOverflowPlanner.stripBudget(windowWidth: 500) == 200)
         #expect(ToolbarOverflowPlanner.stripBudget(windowWidth: 100) == ToolbarOverflowPlanner.overflowButtonWidth + ToolbarOverflowPlanner.defaultSpacing)
     }
 
