@@ -2421,6 +2421,7 @@
           if (wasDirty) Doc.markDirty(doc);
         }
       } else {
+        pendingExpansionText = content;
         enterJsonlMode(content, { markSaved: true, silent: true });
       }
       rememberRecent(filePath);
@@ -2435,6 +2436,7 @@
       });
       if (!result.ok) return result;
       if (!(result.reused && !result.refreshed)) {
+        pendingExpansionText = content;
         enterJsonlMode(content, { markSaved: true, silent: true });
       } else {
         const doc = WS.activeDoc(ws);
@@ -2450,6 +2452,7 @@
       rememberRecent(filePath);
       return result;
     }
+    pendingExpansionText = content;
     const formatted = maybeFormatText(content, els.indent.value);
     const result = WS.openPath(ws, {
       filePath,
