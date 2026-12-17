@@ -1554,7 +1554,6 @@
         text = core.format(core.repair(text), indent);
         repaired = true;
       }
-      pendingExpansionText = raw;
       setEditorText(text, { immediate: true });
       markProgrammaticDirty();
       setStatus(repaired ? "已修复并格式化" : "已格式化", "ok");
