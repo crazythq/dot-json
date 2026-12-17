@@ -11,8 +11,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     private var options = EditorFindEngine.Options()
     private var matches: [EditorFindEngine.Match] = []
     private var activeIndex = 0
-    private var findHistory: [String] = []
-    private var historyIndex: Int?
+    private var findHistoryStore = FindHistory()
 
     private let container = NSView()
     private let findField = NSTextField(string: "")
@@ -346,12 +345,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     // MARK: - History / keys
 
     private func pushHistory(_ query: String) {
-        let trimmed = query
-        guard !trimmed.isEmpty else { return }
-        findHistory.removeAll { $0 == trimmed }
-        findHistory.append(trimmed)
-        if findHistory.count > 30 { findHistory.removeFirst(findHistory.count - 30) }
-        historyIndex = nil
+        findHistoryStore.push(query)
     }
 
     private func handleKey(_ event: NSEvent) -> NSEvent? {
@@ -399,6 +393,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
         if event.keyCode == 36 { // Return
             if flags.contains(.shift) {
+                if editingFind { pushHistory(findField.stringValue) }
                 goPrev(); return nil
             }
             if flags.contains(.command), editingReplace {
@@ -407,25 +402,16 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             if editingReplace {
                 replaceOne(); return nil
             }
+            if editingFind { pushHistory(findField.stringValue) }
             goNext(); return nil
         }
         return event
     }
 
     private func stepHistory(_ delta: Int) {
-        guard !findHistory.isEmpty else { return }
-        if historyIndex == nil {
-            historyIndex = delta < 0 ? findHistory.count - 1 : 0
-        } else {
-            var next = (historyIndex ?? 0) + delta
-            if next < 0 { next = 0 }
-            if next >= findHistory.count { next = findHistory.count - 1 }
-            historyIndex = next
-        }
-        if let historyIndex {
-            findField.stringValue = findHistory[historyIndex]
-            refreshMatches(selectFirst: true)
-        }
+        let next = findHistoryStore.step(delta: delta, currentValue: findField.stringValue)
+        findField.stringValue = next
+        refreshMatches(selectFirst: true)
     }
 
     func controlTextDidChange(_ obj: Notification) {

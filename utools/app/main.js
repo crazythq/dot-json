@@ -61,6 +61,26 @@
   };
 
   let pendingExpansionText = null;
+  const editorFindHistory =
+    globalThis.DotJSONFindHistory && typeof DotJSONFindHistory.createFindHistory === "function"
+      ? DotJSONFindHistory.createFindHistory(30)
+      : null;
+
+  function pushEditorFindHistory(query) {
+    if (!editorFindHistory) return;
+    const q = query == null ? "" : String(query);
+    if (!q) return;
+    editorFindHistory.push(q);
+  }
+
+  function stepEditorFindHistory(delta) {
+    const findInput = document.getElementById("find-input");
+    if (!editorFindHistory || !findInput) return;
+    const result = editorFindHistory.step(delta, findInput.value);
+    findInput.value = result.value;
+    applyEditorSearch(editorSearchValue(), { silent: true });
+    state.editorSearchApplied = editorSearchValue();
+  }
   function editorSearchValue() {
     const el = document.getElementById("find-input") || els.editorSearch;
     return el ? String(el.value || "") : "";
@@ -401,6 +421,11 @@
     };
     Doc.setText(doc, jsonlFullText(doc), {});
     if (options.markSaved) Doc.markSaved(doc);
+    // 新打开 JSONL：按「当前这一条」原文判断展开，不是整份文件。
+    if (options.judgeExpansion) {
+      const line = doc.jsonlMode.lines[recordIndex];
+      pendingExpansionText = line ? line.rawText : "";
+    }
     showJsonlRecord(recordIndex, { skipFlush: true, silent: options.silent });
     return true;
   }
@@ -1693,10 +1718,16 @@
     const canEnterJsonl =
       looksLikeJsonl(pasted) && !before.trim() && !after.trim();
 
+    const PasteExp = globalThis.DotJSONPasteExpansion;
+    const isFullDocument =
+      replaceAll ||
+      (PasteExp &&
+        typeof PasteExp.isFullDocumentPaste === "function" &&
+        PasteExp.isFullDocumentPaste(els.editor.value, start, end));
+
     if (canEnterJsonl) {
       if (doc && doc.jsonlMode) clearJsonlMode(doc);
-      pendingExpansionText = pasted;
-      enterJsonlMode(pasted, { silent: false });
+      enterJsonlMode(pasted, { silent: false, judgeExpansion: true });
       markProgrammaticDirty();
       schedulePersistSession();
       setStatus("已粘贴并按 JSONL 浏览", "ok");
@@ -1704,6 +1735,8 @@
     }
 
     if (doc && doc.jsonlMode) {
+      // 当前条整份替换时，按粘贴原文（格式化前）重新决定展开。
+      if (isFullDocument) pendingExpansionText = pasted;
       const recordText = merged;
       els.editor.value = recordText;
       updateEditorLineNumbers();
@@ -1737,8 +1770,8 @@
       return true;
     }
 
-    // 整份粘贴：按格式化前原文判断大 JSON 默认展开。
-    if (replaceAll) pendingExpansionText = pasted;
+    // 整份替换（工具栏或选区覆盖全文/空文档）：按格式化前原文判断展开。
+    if (isFullDocument) pendingExpansionText = pasted;
     const result = maybeFormatText(merged, els.indent.value);
     setEditorText(result.text, { immediate: true });
     markProgrammaticDirty();
@@ -1826,8 +1859,19 @@
       });
       findInput.addEventListener("keydown", function (event) {
         if (event.key === "Escape") { hideEditorFindBar(); event.preventDefault(); return; }
+        if (event.key === "ArrowUp") {
+          stepEditorFindHistory(-1);
+          event.preventDefault();
+          return;
+        }
+        if (event.key === "ArrowDown") {
+          stepEditorFindHistory(1);
+          event.preventDefault();
+          return;
+        }
         if (event.key === "Enter") {
           const q = editorSearchValue();
+          pushEditorFindHistory(q);
           if (!state.editorMatches.length || state.editorSearchApplied !== q) {
             applyEditorSearch(q, { silent: true });
             state.editorSearchApplied = q;
@@ -2421,8 +2465,7 @@
           if (wasDirty) Doc.markDirty(doc);
         }
       } else {
-        pendingExpansionText = content;
-        enterJsonlMode(content, { markSaved: true, silent: true });
+        enterJsonlMode(content, { markSaved: true, silent: true, judgeExpansion: true });
       }
       rememberRecent(filePath);
       return result;
@@ -2436,8 +2479,7 @@
       });
       if (!result.ok) return result;
       if (!(result.reused && !result.refreshed)) {
-        pendingExpansionText = content;
-        enterJsonlMode(content, { markSaved: true, silent: true });
+        enterJsonlMode(content, { markSaved: true, silent: true, judgeExpansion: true });
       } else {
         const doc = WS.activeDoc(ws);
         if (doc && !doc.jsonlMode) {
