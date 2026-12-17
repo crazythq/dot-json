@@ -1894,7 +1894,10 @@
     markProgrammaticDirty();
     applyEditorSearch(editorSearchValue(), { silent: true });
   }
-"find-replace-one", function () { replaceEditorMatch(false); });
+
+  (function wireFindReplaceButtons() {
+    function on(id, fn) { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); }
+    on("find-replace-one", function () { replaceEditorMatch(false); });
     on("find-replace-all", function () { replaceEditorMatch(true); });
   })();
 
