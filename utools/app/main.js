@@ -1682,6 +1682,8 @@
       return true;
     }
 
+    // 整份粘贴：按格式化前原文判断大 JSON 默认展开。
+    if (replaceAll) pendingExpansionText = pasted;
     const result = maybeFormatText(merged, els.indent.value);
     setEditorText(result.text, { immediate: true });
     markProgrammaticDirty();
