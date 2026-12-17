@@ -1855,10 +1855,12 @@
     on("find-regex", function () { toggle("find-regex"); });
     on("find-selection", function () { toggle("find-selection"); });
     on("find-preserve", function () { const el = document.getElementById("find-preserve"); if (el) el.classList.toggle("is-on"); });
-    on(
+    on("find-replace-one", function () { replaceEditorMatch(false); });
+    on("find-replace-all", function () { replaceEditorMatch(true); });
+  })();
 
   function replaceEditorMatch(all) {
-    const replacement = ((document.getElementById("replace-input") || {}).value) || "";
+    const replacementText = ((document.getElementById("replace-input") || {}).value) || "";
     if (!state.editorMatches.length) return;
     const preserve = findToggleOn("find-preserve");
     function preserveCase(template, original) {
@@ -1877,7 +1879,7 @@
         const start = typeof m === "number" ? m : m.start;
         const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
         const original = text.slice(start, end);
-        const rep = preserve ? preserveCase(replacement, original) : replacement;
+        const rep = preserve ? preserveCase(replacementText, original) : replacementText;
         text = text.slice(0, start) + rep + text.slice(end);
       }
     } else {
@@ -1887,19 +1889,13 @@
       const start = typeof m === "number" ? m : m.start;
       const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
       const original = text.slice(start, end);
-      const rep = preserve ? preserveCase(replacement, original) : replacement;
+      const rep = preserve ? preserveCase(replacementText, original) : replacementText;
       text = text.slice(0, start) + rep + text.slice(end);
     }
     setEditorText(text, { immediate: true });
     markProgrammaticDirty();
     applyEditorSearch(editorSearchValue(), { silent: true });
   }
-
-  (function wireFindReplaceButtons() {
-    function on(id, fn) { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); }
-    on("find-replace-one", function () { replaceEditorMatch(false); });
-    on("find-replace-all", function () { replaceEditorMatch(true); });
-  })();
 
   // editor-search prev/next removed in v1.1.8
 
