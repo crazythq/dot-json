@@ -180,17 +180,17 @@ struct TextEditorViewTests {
     }
 
     /// 验证左侧 Cmd+F 使用 AppKit 约定的明确查找动作，而不是传入无法判定动作的 nil。
-    @Test func findShortcutUsesShowFindInterfaceActionTag() throws {
+    @Test func findShortcutOpensCustomFindBar() throws {
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Sources/DotJSON/Views/TextEditorView.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
-
-        #expect(source.contains("NSTextFinder.Action.showFindInterface.rawValue"))
-        #expect(source.contains("self === responder || responder.isDescendant(of: self)"))
-        #expect(!source.contains("performFindPanelAction(nil)"))
+        #expect(source.contains("findBarController?.show()"))
+        #expect(source.contains("EditorFindBarController"))
+        #expect(!source.contains("NSTextFinder.Action.showFindInterface.rawValue"))
+        #expect(source.contains("usesFindBar = false"))
     }
 
     @Test func programmaticTextKeepsDarkThemeForegroundColor() throws {

@@ -1044,3 +1044,104 @@ body {
   accent-color: var(--accent);
   cursor: pointer;
 }
+
+/* v1.1.8 convert dropdown + editor find bar */
+.convert-dropdown {
+  position: relative;
+  display: inline-flex;
+}
+.convert-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  min-width: 120px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.convert-menu li {
+  padding: 6px 12px;
+  cursor: pointer;
+  color: var(--text);
+}
+.convert-menu li:hover {
+  background: var(--bg-hover);
+}
+.editor-shell {
+  position: relative;
+}
+.editor-find-bar {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  left: 48px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  background: rgba(45, 45, 45, 0.98);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.editor-find-row,
+.editor-replace-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.editor-find-bar input {
+  flex: 1;
+  min-width: 140px;
+  border: 1px solid var(--border);
+  background: #1e1e1e;
+  color: var(--text);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: inherit;
+}
+.editor-find-bar button {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: #2d2d2d;
+  color: var(--text);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.editor-find-bar button:hover {
+  background: #333;
+  border-color: #555;
+}
+.editor-find-bar button:active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.editor-find-bar .find-toggle.is-on {
+  background: #3a4a2a;
+  border-color: #6a8a4a;
+}
+.find-count {
+  min-width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+.find-count.is-empty {
+  color: #d36b6b;
+}
+.find-toggle-replace {
+  width: 24px;
+}
+.find-toggle-spacer {
+  width: 24px;
+  display: inline-block;
+}

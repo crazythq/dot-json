@@ -20,8 +20,16 @@
         </label>
         <button type="button" id="btn-format" title="格式化 JSON（无效时会尝试修复）">格式化</button>
         <button type="button" id="btn-minify" title="压缩 JSON">压缩</button>
-        <button type="button" id="btn-to-python" title="转为 Python 字面量">转 Python</button>
-        <button type="button" id="btn-to-json" title="转为标准 JSON">转 JSON</button>
+        <div class="convert-dropdown" id="convert-dropdown">
+          <button type="button" id="btn-convert" title="转换" aria-haspopup="true" aria-expanded="false">转换</button>
+          <ul id="convert-menu" class="convert-menu" hidden>
+            <li data-convert="json">转 JSON</li>
+            <li data-convert="python">转 Python</li>
+            <li data-convert="xml">转 XML</li>
+            <li data-convert="yaml">转 YAML</li>
+            <li data-convert="toml">转 TOML</li>
+          </ul>
+        </div>
       </div>
       <div class="toolbar-group">
         <button type="button" id="btn-clear" title="清空">清空</button>
@@ -53,17 +61,7 @@
             <span id="dirty-mark" class="dirty-mark" hidden>•</span>
             <span id="file-label" class="file-label"></span>
           </span>
-          <div class="editor-search" id="editor-search-bar">
-            <input
-              id="editor-search"
-              type="search"
-              placeholder="查找"
-              autocomplete="off"
-            />
-            <button type="button" id="editor-search-prev" title="上一个">↑</button>
-            <button type="button" id="editor-search-next" title="下一个">↓</button>
-            <span id="editor-search-count" class="search-count"></span>
-          </div>
+          <!-- v1.1.8: 常驻查找框已移除，改用浮层查找条 -->
         </div>
         <div id="jsonl-bar" class="jsonl-bar" hidden>
           <div id="jsonl-browse-controls" class="jsonl-browse-controls">
@@ -78,6 +76,27 @@
           </div>
         </div>
         <div class="editor-shell">
+          <div id="editor-find-bar" class="editor-find-bar" hidden>
+            <div class="editor-find-row">
+              <button type="button" id="find-toggle-replace" class="find-toggle-replace" aria-label="展开替换">›</button>
+              <input id="find-input" type="text" placeholder="Find (↑↓ for history)" autocomplete="off" />
+              <button type="button" id="find-case" class="find-toggle" title="区分大小写 (⌥⌘C)">Aa</button>
+              <button type="button" id="find-word" class="find-toggle" title="全字匹配 (⌥⌘W)">ab</button>
+              <button type="button" id="find-regex" class="find-toggle" title="使用正则表达式 (⌥⌘R)">.*</button>
+              <span id="find-count" class="find-count"></span>
+              <button type="button" id="find-prev" title="上一个 (⇧↩)">↑</button>
+              <button type="button" id="find-next" title="下一个 (↩)">↓</button>
+              <button type="button" id="find-selection" class="find-toggle" title="在选定内容中查找">≣</button>
+              <button type="button" id="find-close" title="关闭 (Esc)">×</button>
+            </div>
+            <div class="editor-replace-row" id="editor-replace-row" hidden>
+              <span class="find-toggle-spacer"></span>
+              <input id="replace-input" type="text" placeholder="Replace" autocomplete="off" />
+              <button type="button" id="find-preserve" class="find-toggle" title="保留大小写 (⌥⌘P)">AB</button>
+              <button type="button" id="find-replace-one" title="替换 (↩)">↻</button>
+              <button type="button" id="find-replace-all" title="全部替换 (⌘↩)">⇈</button>
+            </div>
+          </div>
           <div id="editor-gutter" class="editor-gutter" aria-hidden="true"></div>
           <div class="editor-main">
             <pre id="editor-highlight" class="editor-highlight" aria-hidden="true"></pre>
@@ -123,6 +142,7 @@
     <li data-action="copy-path">Copy JSON Path</li>
     <li data-action="expand-all">Expand All</li>
     <li data-action="collapse-all">Collapse All</li>
+    <li data-action="unwrap-node">Unwrap Node</li>
     <li data-action="delete-node">Delete Node</li>
   </ul>
 
@@ -223,6 +243,8 @@
   <script src="lib/json-diff.js"></script>
   <script src="lib/jsonl.js"></script>
   <script src="lib/python-literal.js"></script>
+  <script src="lib/format-convert.js"></script>
+  <script src="lib/json-size.js"></script>
   <script src="lib/tree-edit.js"></script>
   <script src="state/document.js"></script>
   <script src="state/preferences.js"></script>

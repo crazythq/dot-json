@@ -213,10 +213,10 @@ final class JSONTextView: NSTextView {
         return super.performDragOperation(sender)
     }
 
-    /// 拦截 ⌘F，弹出原生查找栏。
-    ///
-    /// SwiftUI 不提供默认 Find 菜单，NSTextView 的 `performFindPanelAction` 仅在菜单触发时
-    /// 调用。这里直接拦截键盘事件，保证 ⌘F 一定能打开查找栏。
+    /// 自定义查找条控制器（v1.1.8）；⌘F 打开它而不是系统查找栏。
+    weak var findBarController: EditorFindBarController?
+
+    /// 拦截 ⌘F，弹出自定义查找条。
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.modifierFlags.contains(.command),
               event.charactersIgnoringModifiers == "f" else {
@@ -224,32 +224,15 @@ final class JSONTextView: NSTextView {
         }
         guard let responder = window?.firstResponder as? NSView,
               self === responder || responder.isDescendant(of: self) else {
-            // key equivalent 会遍历窗口内的视图；非焦点编辑器必须放行给右侧树。
             return super.performKeyEquivalent(with: event)
         }
-        usesFindBar = true
-        isIncrementalSearchingEnabled = true
-        performFindPanelAction(Self.makeShowFindInterfaceSender())
+        findBarController?.show()
         return true
     }
 
-    /// 创建 AppKit 查找动作要求的发送者。
-    ///
-    /// - Returns: tag 为 `showFindInterface` 的菜单项，可传给 `performFindPanelAction(_:)`。
-    ///
-    /// `performFindPanelAction(_:)` 通过 sender 的 tag 区分显示查找栏、查找下一项等动作；
-    /// 传入 `nil` 没有动作语义，在 SwiftUI 托管的文本视图里不会可靠打开查找栏。
-    static func makeShowFindInterfaceSender() -> NSMenuItem {
-        let sender = NSMenuItem()
-        sender.tag = NSTextFinder.Action.showFindInterface.rawValue
-        return sender
-    }
-
-    /// 响应菜单或快捷键的查找面板动作。
+    /// 菜单触发的查找动作也转到自定义查找条。
     override func performFindPanelAction(_ sender: Any?) {
-        usesFindBar = true
-        isIncrementalSearchingEnabled = true
-        super.performFindPanelAction(sender)
+        findBarController?.show()
     }
 }
 
@@ -294,9 +277,13 @@ struct TextEditorView: NSViewRepresentable {
 
         scrollView.documentView = textView
 
-        // 原生 ⌘F 查找栏
-        textView.usesFindBar = true
-        textView.isIncrementalSearchingEnabled = true
+        // v1.1.8: 自定义查找条，不再使用系统 find bar。
+        textView.usesFindBar = false
+        textView.isIncrementalSearchingEnabled = false
+        let findBar = EditorFindBarController()
+        findBar.install(in: containerView, textView: textView)
+        textView.findBarController = findBar
+        context.coordinator.findBarController = findBar
         let rulerView = LineNumberRulerView(scrollView: scrollView)
         rulerView.clientView = textView
         containerView.addSubview(rulerView)
@@ -354,6 +341,7 @@ struct TextEditorView: NSViewRepresentable {
         var textView: JSONTextView?
         var scrollView: NSScrollView?
         var lineNumberRulerView: LineNumberRulerView?
+        var findBarController: EditorFindBarController?
         private var lastDocumentLayoutViewportSize: NSSize?
 
         init(viewModel: EditorViewModel) {
@@ -445,6 +433,9 @@ struct TextEditorView: NSViewRepresentable {
                 lineNumber: viewModel.errorLineNumber,
                 message: viewModel.errorMessage
             )
+            if findBarController?.isVisible == true {
+                findBarController?.refreshMatches(selectFirst: false)
+            }
         }
 
         /// 将标准粘贴动作交给 ViewModel 自动格式化并触发校验。

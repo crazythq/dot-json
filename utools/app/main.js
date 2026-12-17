@@ -60,6 +60,31 @@
     settingsAutoFormat: document.getElementById("settings-auto-format"),
   };
 
+  let pendingExpansionText = null;
+  function editorSearchValue() {
+    const el = document.getElementById("find-input") || els.editorSearch;
+    return el ? String(el.value || "") : "";
+  }
+  function setEditorSearchValue(v) {
+    const el = document.getElementById("find-input") || els.editorSearch;
+    if (el) el.value = v == null ? "" : String(v);
+  }
+  function editorSearchCountEl() {
+    return document.getElementById("find-count") || els.editorSearchCount;
+  }
+  function showEditorFindBar() {
+    const bar = document.getElementById("editor-find-bar");
+    if (bar) bar.hidden = false;
+  }
+  function hideEditorFindBar() {
+    const bar = document.getElementById("editor-find-bar");
+    if (bar) bar.hidden = true;
+    const row = document.getElementById("editor-replace-row");
+    if (row) row.hidden = true;
+    if (els.editor) els.editor.focus();
+  }
+
+
   const state = {
     root: null,
     expanded: new Set(["0"]),
@@ -339,7 +364,7 @@
     updateDirtyMark();
     updateEditorLineNumbers();
     updateJsonlChrome();
-    state.expanded = new Set(["0"]);
+    // 切换 JSONL 当前条：保留展开状态（v1.1.8）
     state.selectedId = null;
     refreshTree();
     if (!line.isValid) {
@@ -391,7 +416,7 @@
     if (options.markSaved) Doc.markSaved(doc);
     els.editor.value = full;
     updateEditorLineNumbers();
-    if (els.editorSearch.value) applyEditorSearch(els.editorSearch.value, { silent: true });
+    if (editorSearchValue()) applyEditorSearch(editorSearchValue(), { silent: true });
     else updateEditorHighlights();
     updateJsonlChrome();
     updateDirtyMark();
@@ -621,14 +646,14 @@
 
   function saveSearchToDoc(doc) {
     if (!doc) return;
-    doc.editorSearchQuery = els.editorSearch ? String(els.editorSearch.value || "") : "";
+    doc.editorSearchQuery = els.editorSearch ? String(editorSearchValue() || "") : "";
     doc.treeSearchQuery = els.treeSearch ? String(els.treeSearch.value || "") : "";
   }
 
   function restoreSearchFromDoc(doc) {
     const editorQ = doc && doc.editorSearchQuery != null ? String(doc.editorSearchQuery) : "";
     const treeQ = doc && doc.treeSearchQuery != null ? String(doc.treeSearchQuery) : "";
-    if (els.editorSearch) els.editorSearch.value = editorQ;
+    if (els.editorSearch) editorSearchValue() = editorQ;
     if (els.treeSearch) els.treeSearch.value = treeQ;
     state.editorSearchApplied = editorQ;
     state.treeSearchApplied = treeQ;
@@ -652,7 +677,7 @@
     const doc = activeDoc();
     if (!doc) return;
     els.indent.value = doc.indentKey || "fourSpaces";
-    state.expanded = new Set(["0"]);
+    restoreExpandedFromDoc(doc);
     state.selectedId = null;
     state.matches = [];
     state.matchIndex = -1;
@@ -1054,7 +1079,7 @@
     updateJsonlChrome();
     updateDirtyMark();
     updateEditorLineNumbers();
-    if (els.editorSearch.value) applyEditorSearch(els.editorSearch.value, { silent: true });
+    if (editorSearchValue()) applyEditorSearch(editorSearchValue(), { silent: true });
     else updateEditorHighlights();
     scheduleParse(options.immediate);
   }
@@ -1066,6 +1091,38 @@
       return;
     }
     state.parseTimer = setTimeout(refreshTree, 180);
+  }
+
+
+  function persistExpandedToDoc() {
+    const doc = activeDoc();
+    if (!doc) return;
+    doc.expandedIds = Array.from(state.expanded || []);
+  }
+
+  function restoreExpandedFromDoc(doc) {
+    if (doc && Array.isArray(doc.expandedIds) && doc.expandedIds.length) {
+      state.expanded = new Set(doc.expandedIds);
+    } else {
+      state.expanded = new Set(["0"]);
+    }
+    if (!state.expanded.has("0")) state.expanded.add("0");
+  }
+
+  function applyDefaultExpansionForText(originalText) {
+    const Size = globalThis.DotJSONSize;
+    const bytes = Size ? Size.utf8ByteLength(originalText || "") : String(originalText || "").length;
+    if (Size && Size.isLargeJSON(bytes)) {
+      state.expanded = new Set(["0"]);
+    } else if (state.root) {
+      const ids = (globalThis.DotJSONTreeEdit && DotJSONTreeEdit.descendantIds)
+        ? DotJSONTreeEdit.descendantIds(state.root, "0")
+        : ["0"];
+      state.expanded = new Set(ids);
+    } else {
+      state.expanded = new Set(["0"]);
+    }
+    persistExpandedToDoc();
   }
 
   function refreshTree() {
@@ -1101,8 +1158,13 @@
       return;
     }
 
-    state.root = built.root;
-    if (!state.expanded.has("0")) state.expanded.add("0");
+        state.root = built.root;
+    if (pendingExpansionText != null) {
+      applyDefaultExpansionForText(pendingExpansionText);
+      pendingExpansionText = null;
+    } else {
+      persistExpandedToDoc();
+    } if (!state.expanded.has("0")) state.expanded.add("0");
     renderTree();
     applySearch(els.treeSearch.value, { silent: true });
     updateJsonlChrome();
@@ -1179,6 +1241,7 @@
   function toggleExpand(id) {
     if (state.expanded.has(id)) state.expanded.delete(id);
     else state.expanded.add(id);
+    persistExpandedToDoc();
     renderTree();
   }
 
@@ -1238,16 +1301,13 @@
   }
 
   function updateEditorSearchCount() {
-    const query = els.editorSearch.value;
-    if (!query) {
-      els.editorSearchCount.textContent = "";
-      return;
-    }
-    if (!state.editorMatches.length) {
-      els.editorSearchCount.textContent = "0/0";
-      return;
-    }
-    els.editorSearchCount.textContent = `${state.editorMatchIndex + 1}/${state.editorMatches.length}`;
+    const el = editorSearchCountEl();
+    if (!el) return;
+    const query = editorSearchValue();
+    if (!query) { el.textContent = ""; el.classList.remove("is-empty"); return; }
+    if (!state.editorMatches.length) { el.textContent = "No results"; el.classList.add("is-empty"); return; }
+    el.textContent = (state.editorMatchIndex + 1) + " of " + state.editorMatches.length;
+    el.classList.remove("is-empty");
   }
 
   function scrollEditorToOffset(offset) {
@@ -1310,7 +1370,7 @@
   function updateEditorHighlights() {
     if (!els.editorHighlight) return;
     const text = els.editor.value == null ? "" : String(els.editor.value);
-    const query = els.editorSearch.value == null ? "" : String(els.editorSearch.value);
+    const query = editorSearchValue() == null ? "" : String(editorSearchValue());
     if (!query || !state.editorMatches.length) {
       els.editorHighlight.textContent = text;
       syncEditorHighlightScroll();
@@ -1340,7 +1400,7 @@
 
   function selectEditorMatch(index, opts) {
     const options = opts || {};
-    const query = els.editorSearch.value;
+    const query = editorSearchValue();
     const start = state.editorMatches[index];
     if (start == null || !query) return;
     const end = start + query.length;
@@ -1379,7 +1439,7 @@
 
   function gotoEditorMatch(delta, opts) {
     const options = opts || {};
-    const query = els.editorSearch.value;
+    const query = editorSearchValue();
     if (!query) return;
     state.editorMatches = collectEditorOffsets(els.editor.value, query);
     if (!state.editorMatches.length) {
@@ -1438,6 +1498,7 @@
         text = core.format(core.repair(text), indent);
         repaired = true;
       }
+      pendingExpansionText = raw;
       setEditorText(text, { immediate: true });
       markProgrammaticDirty();
       setStatus(repaired ? "已修复并格式化" : "已格式化", "ok");
@@ -1519,6 +1580,30 @@
     }
   }
 
+  function convertEditor(kind) {
+    const FC = globalThis.DotJSONFormatConvert;
+    if (!FC) {
+      setStatus("转换模块未加载", "error");
+      return;
+    }
+    const doc = activeDoc();
+    const indentKey = doc ? doc.indentKey : els.indent.value;
+    const original = els.editor.value;
+    try {
+      let text;
+      if (kind === "xml") text = FC.toXML(original, indentKey);
+      else if (kind === "yaml") text = FC.toYAML(original, indentKey);
+      else if (kind === "toml") text = FC.toTOML(original);
+      else throw new Error("未知转换类型");
+      setEditorText(text, { immediate: true });
+      markProgrammaticDirty();
+      setStatus("已转换", "ok");
+    } catch (err) {
+      setStatus((err && err.message) || "转换失败", "error");
+    }
+  }
+
+
   function maybeFormatText(raw, indentKey) {
     if (!prefs.autoFormat) return { text: raw, formatted: false, repaired: false };
     try {
@@ -1555,6 +1640,7 @@
 
     if (canEnterJsonl) {
       if (doc && doc.jsonlMode) clearJsonlMode(doc);
+      pendingExpansionText = pasted;
       enterJsonlMode(pasted, { silent: false });
       markProgrammaticDirty();
       schedulePersistSession();
@@ -1641,7 +1727,7 @@
     updateEditorLineNumbers();
     scheduleParse(false);
     schedulePersistSession();
-    if (els.editorSearch.value) applyEditorSearch(els.editorSearch.value, { silent: true });
+    if (editorSearchValue()) applyEditorSearch(editorSearchValue(), { silent: true });
     else updateEditorHighlights();
   });
 
@@ -1660,8 +1746,9 @@
   els.editor.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
       event.preventDefault();
-      els.editorSearch.focus();
-      els.editorSearch.select();
+      showEditorFindBar();
+      const fi = document.getElementById("find-input");
+      if (fi) { fi.focus(); fi.select(); }
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -1670,48 +1757,79 @@
     }
   });
 
-  els.editorSearch.addEventListener("input", () => {
-    clearTimeout(state.editorSearchTimer);
-    state.editorSearchTimer = setTimeout(() => {
-      saveSearchToDoc(activeDoc());
-      applyEditorSearch(els.editorSearch.value, { silent: true });
-      state.editorSearchApplied = els.editorSearch.value;
-    }, 120);
-  });
-
-  els.editorSearch.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      const q = els.editorSearch.value;
-      if (!q) return;
-      if (!state.editorMatches.length || state.editorSearchApplied !== q) {
-        applyEditorSearch(q, { silent: true });
-        state.editorSearchApplied = q;
-        if (state.editorMatches.length) {
-          state.editorMatchIndex = event.shiftKey ? state.editorMatches.length - 1 : 0;
-          selectEditorMatch(state.editorMatchIndex, { keepSearchFocus: true });
-          updateEditorSearchCount();
+  (function bindEditorFindBar() {
+    const findInput = document.getElementById("find-input");
+    if (findInput) {
+      findInput.addEventListener("input", function () {
+        clearTimeout(state.editorSearchTimer);
+        state.editorSearchTimer = setTimeout(function () {
+          applyEditorSearch(editorSearchValue(), { silent: true });
+          state.editorSearchApplied = editorSearchValue();
+        }, 120);
+      });
+      findInput.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") { hideEditorFindBar(); event.preventDefault(); return; }
+        if (event.key === "Enter") {
+          const q = editorSearchValue();
+          if (!state.editorMatches.length || state.editorSearchApplied !== q) {
+            applyEditorSearch(q, { silent: true });
+            state.editorSearchApplied = q;
+          }
+          if (event.shiftKey) stepEditorMatch(-1); else stepEditorMatch(1);
+          event.preventDefault();
         }
-      } else {
-        gotoEditorMatch(event.shiftKey ? -1 : 1, { keepSearchFocus: true });
-      }
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      els.editor.focus();
+      });
     }
-  });
+    function on(id, fn) { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); }
+    on("find-close", hideEditorFindBar);
+    on("find-prev", function () { stepEditorMatch(-1); });
+    on("find-next", function () { stepEditorMatch(1); });
+    on("find-toggle-replace", function () {
+      const row = document.getElementById("editor-replace-row");
+      const btn = document.getElementById("find-toggle-replace");
+      if (!row) return;
+      row.hidden = !row.hidden;
+      if (btn) btn.textContent = row.hidden ? ">" : "v";
+    });
+    function toggle(id) { const el = document.getElementById(id); if (el) el.classList.toggle("is-on"); applyEditorSearch(editorSearchValue(), { silent: true }); }
+    on("find-case", function () { toggle("find-case"); });
+    on("find-word", function () { toggle("find-word"); });
+    on("find-regex", function () { toggle("find-regex"); });
+    on("find-selection", function () { toggle("find-selection"); });
+    on("find-preserve", function () { const el = document.getElementById("find-preserve"); if (el) el.classList.toggle("is-on"); });
+  })();
 
-  document.getElementById("editor-search-prev").addEventListener("click", () => {
-    gotoEditorMatch(-1, { keepSearchFocus: true });
-  });
-  document.getElementById("editor-search-next").addEventListener("click", () => {
-    gotoEditorMatch(1, { keepSearchFocus: true });
-  });
+  // editor-search prev/next removed in v1.1.8
 
   document.getElementById("btn-format").addEventListener("click", formatEditor);
   document.getElementById("btn-minify").addEventListener("click", minifyEditor);
-  document.getElementById("btn-to-python").addEventListener("click", toPythonEditor);
-  document.getElementById("btn-to-json").addEventListener("click", toJSONEditor);
+  (function bindConvertDropdown() {
+    const btn = document.getElementById("btn-convert");
+    const menu = document.getElementById("convert-menu");
+    if (!btn || !menu) return;
+    btn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      const open = menu.hidden;
+      menu.hidden = !open;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    document.addEventListener("click", function () {
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    });
+    menu.addEventListener("click", function (ev) {
+      const li = ev.target.closest("[data-convert]");
+      if (!li) return;
+      const kind = li.getAttribute("data-convert");
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      if (kind === "json") toJSONEditor();
+      else if (kind === "python") toPythonEditor();
+      else if (kind === "xml") convertEditor("xml");
+      else if (kind === "yaml") convertEditor("yaml");
+      else if (kind === "toml") convertEditor("toml");
+    });
+  })();
   document.getElementById("btn-clear").addEventListener("click", () => {
     flushEditorToActiveDoc();
     const doc = activeDoc();
@@ -2569,6 +2687,7 @@
     } else if (action === "expand-all") {
       if (!state.root) return;
       treeEdit.descendantIds(state.root, node.id).forEach((id) => state.expanded.add(id));
+      persistExpandedToDoc();
       renderTree();
       setStatus("已全部展开", "ok");
     } else if (action === "collapse-all") {
@@ -2581,6 +2700,34 @@
       if (!state.expanded.has("0")) state.expanded.add("0");
       renderTree();
       setStatus("已全部收起", "ok");
+    } else if (action === "unwrap-node") {
+      const treeEdit = globalThis.DotJSONTreeEdit;
+      if (!treeEdit || !state.root || !state.contextNodeId) return;
+      const result = treeEdit.unwrapNodeById(state.root, state.contextNodeId);
+      if (!result.ok) {
+        const map = {
+          noChildren: "没有子节点，无法 Unwrap。",
+          rootAlreadyList: "根节点已经是列表。",
+          arrayItem: "数组项不能 Unwrap。",
+          arrayNode: "数组节点不能 Unwrap。",
+          missing: "找不到该节点。"
+        };
+        let msg = map[result.error] || "无法 Unwrap。";
+        if (String(result.error || "").indexOf("keyConflict:") === 0) {
+          msg = "键名冲突：" + String(result.error).slice("keyConflict:".length);
+        }
+        setStatus(msg, "error");
+        return;
+      }
+      try {
+        const indentKey = (activeDoc() && activeDoc().indentKey) || els.indent.value || "fourSpaces";
+        const text = core.format(JSON.stringify(result.value), indentKey);
+        setEditorText(text, { immediate: true });
+        markProgrammaticDirty();
+        setStatus("已 Unwrap Node", "ok");
+      } catch (err) {
+        setStatus(err.message || String(err), "error");
+      }
     } else if (action === "delete-node") {
       if (!state.root) return;
       if (node.id === "0" || node.id === state.root.id) {

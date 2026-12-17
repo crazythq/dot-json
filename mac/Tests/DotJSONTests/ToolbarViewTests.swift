@@ -60,7 +60,22 @@ struct ToolbarViewTests {
         #expect(source.contains("VStack(spacing: ToolbarMetrics.verticalIconTitleSpacing)"))
         #expect(source.contains("static let captionPointSize: CGFloat = 11"))
         #expect(source.contains("static let verticalButtonMinHeight: CGFloat = 38"))
-        #expect(source.contains("func toolbarActionChrome()"))
+        #expect(source.contains("func toolbarActionChrome(isPressed: Bool = false, isHovered: Bool = false)"))
+        #expect(source.contains("ToolbarHoverChrome"))
+    }
+
+    @Test func convertMenuOrdersStandardJSONBeforePythonThenXMLYAMLTOML() throws {
+        let source = try toolbarSource()
+        let json = source.range(of: "toolbar.convert.toJSON")
+        let python = source.range(of: "toolbar.convert.toPython")
+        let xml = source.range(of: "toolbar.convert.toXML")
+        let yaml = source.range(of: "toolbar.convert.toYAML")
+        let toml = source.range(of: "toolbar.convert.toTOML")
+        #expect(json != nil && python != nil && xml != nil && yaml != nil && toml != nil)
+        #expect(json!.lowerBound < python!.lowerBound)
+        #expect(python!.lowerBound < xml!.lowerBound)
+        #expect(xml!.lowerBound < yaml!.lowerBound)
+        #expect(yaml!.lowerBound < toml!.lowerBound)
     }
 
     @Test func convertAndExportUseHybridVerticalMenuAndOverflowSubmenu() throws {

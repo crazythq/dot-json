@@ -44,6 +44,8 @@ final class EditorViewModel: Identifiable {
         case cannotDeleteRoot
         /// 当前没有可编辑的解析树。
         case missingTree
+        /// Unwrap 按需求不可执行时的提示（菜单仍可点）。
+        case unwrapFailed(String)
 
         var errorDescription: String? {
             switch self {
@@ -51,9 +53,26 @@ final class EditorViewModel: Identifiable {
                 return "The root node cannot be deleted."
             case .missingTree:
                 return "There is no valid JSON tree to edit."
+            case .unwrapFailed(let message):
+                return message
             }
         }
     }
+
+    /// Convert 失败时用于界面提示。
+    enum ConvertError: Error, Equatable, LocalizedError, Sendable {
+        case failed
+
+        var errorDescription: String? {
+            "Conversion failed."
+        }
+    }
+
+    /// 下一次树同步时按原文 UTF-8 字节数决定默认展开；\`nil\` 表示保留当前展开。
+    var pendingDefaultExpansionByteCount: Int? = nil
+
+    /// 每个文档自己的树展开状态（切标签时保留）。
+    var treeExpansionState = TreeExpansionState()
 
     var rawText: String = "" {
         didSet {
@@ -164,11 +183,15 @@ final class EditorViewModel: Identifiable {
         treeSearchQuery = ""
         treeSearchMatches = []
         activeTreeSearchIndex = 0
+        pendingDefaultExpansionByteCount = 0
+        treeExpansionState = TreeExpansionState()
         rawText = ""; treeRoot = nil; errorMessage = nil; errorLineNumber = 0
         fileURL = nil; savedText = ""; searchQuery = ""; searchResults = []; activeSearchIndex = 0
     }
     func pasteAndFormat(_ text: String) {
         guard !text.isEmpty else { return }
+        // 整份粘贴：按自动格式化之前的原文字节数决定默认展开。
+        pendingDefaultExpansionByteCount = text.utf8.count
         if autoFormatOnPaste, let f = try? formattedOrRepaired(text) {
             rawText = f
         } else {
@@ -197,6 +220,54 @@ final class EditorViewModel: Identifiable {
         })
         let updated = try treeRoot.removing(at: path)
         rawText = try JSONFormatter.format(updated, indent: indent)
+    }
+
+    /// 剔除本节点但保留子节点（v1.1.8 Unwrap Node）。
+    ///
+    /// 不能执行时仍抛错供界面提示，不修改正文。
+    func unwrapNode(at nodeID: TreeNodeID) throws {
+        guard let treeRoot else {
+            throw NodeEditError.missingTree
+        }
+        let path = JSONPath(nodeID.components.map { component in
+            switch component {
+            case .key(let key):
+                return JSONPathComponent.key(key)
+            case .index(let index):
+                return JSONPathComponent.index(index)
+            }
+        })
+        switch treeRoot.unwrapping(at: path) {
+        case .success(let updated):
+            rawText = try JSONFormatter.format(updated, indent: indent)
+        case .failure(let failure):
+            throw NodeEditError.unwrapFailed(failure.errorDescription ?? "Unwrap failed.")
+        }
+    }
+
+    /// 消费并返回待应用的默认展开字节数；无待处理时返回 \`nil\`。
+    func consumePendingDefaultExpansionByteCount() -> Int? {
+        let value = pendingDefaultExpansionByteCount
+        pendingDefaultExpansionByteCount = nil
+        return value
+    }
+
+    /// 将当前 JSON 转为 YAML 并写回编辑器；失败时内容不变。
+    func toYAML() throws {
+        guard let node = parseOrRepair() else { throw ConvertError.failed }
+        rawText = YAMLSerializer.serialize(node, indent: indent.rawValue)
+    }
+
+    /// 将当前 JSON 转为 TOML 并写回编辑器；失败时内容不变。
+    func toTOML() throws {
+        guard let node = parseOrRepair() else { throw ConvertError.failed }
+        rawText = try TOMLSerializer.serialize(node)
+    }
+
+    /// 将当前 JSON 转为 XML 并写回编辑器；失败时内容不变。
+    func toXML() throws {
+        guard let node = parseOrRepair() else { throw ConvertError.failed }
+        rawText = try XMLSerializer.serialize(node, indent: indent.rawValue)
     }
 
     // MARK: - Search
@@ -304,6 +375,8 @@ final class EditorViewModel: Identifiable {
 
     func load(from url: URL) throws {
         let text = try String(contentsOf: url, encoding: .utf8)
+        // 新打开：按自动格式化之前的原文字节数判断大 JSON。
+        pendingDefaultExpansionByteCount = text.utf8.count
         rawText = text; fileURL = url; savedText = text
     }
     func save(to url: URL) throws {
@@ -329,6 +402,7 @@ final class EditorViewModel: Identifiable {
 
     /// 由 Diff 等外部流程写入内容并标记为未保存。
     func applyExternalContent(_ text: String) {
+        pendingDefaultExpansionByteCount = text.utf8.count
         rawText = text
     }
 

@@ -52,14 +52,41 @@ struct ToolbarView: ToolbarContent {
                 help: String(localized: "toolbar.convert.help", bundle: DotJSONResourceBundle.bundle),
                 entries: [
                     ToolbarMenuEntry(
+                        title: String(localized: "toolbar.convert.toJSON", bundle: DotJSONResourceBundle.bundle)
+                    ) {
+                        workspace.activeDocument?.toStandardJSON()
+                    },
+                    ToolbarMenuEntry(
                         title: String(localized: "toolbar.convert.toPython", bundle: DotJSONResourceBundle.bundle)
                     ) {
                         workspace.activeDocument?.toPythonLiteral()
                     },
                     ToolbarMenuEntry(
-                        title: String(localized: "toolbar.convert.toJSON", bundle: DotJSONResourceBundle.bundle)
+                        title: String(localized: "toolbar.convert.toXML", bundle: DotJSONResourceBundle.bundle)
                     ) {
-                        workspace.activeDocument?.toStandardJSON()
+                        do {
+                            try workspace.activeDocument?.toXML()
+                        } catch {
+                            workspace.activeDocument?.reportFileError(error)
+                        }
+                    },
+                    ToolbarMenuEntry(
+                        title: String(localized: "toolbar.convert.toYAML", bundle: DotJSONResourceBundle.bundle)
+                    ) {
+                        do {
+                            try workspace.activeDocument?.toYAML()
+                        } catch {
+                            workspace.activeDocument?.reportFileError(error)
+                        }
+                    },
+                    ToolbarMenuEntry(
+                        title: String(localized: "toolbar.convert.toTOML", bundle: DotJSONResourceBundle.bundle)
+                    ) {
+                        do {
+                            try workspace.activeDocument?.toTOML()
+                        } catch {
+                            workspace.activeDocument?.reportFileError(error)
+                        }
                     },
                 ]
             )
@@ -312,6 +339,8 @@ struct ToolbarVerticalMenuButtonLabel: View {
     let title: String
     let systemImage: String
     let showsText: Bool
+    var isPressed: Bool = false
+    var isHovered: Bool = false
     @Binding var toolbarShowsText: Bool
 
     var body: some View {
@@ -344,7 +373,7 @@ struct ToolbarVerticalMenuButtonLabel: View {
             }
         }
         .foregroundStyle(.primary)
-        .toolbarActionChrome()
+        .toolbarActionChrome(isPressed: isPressed, isHovered: isHovered)
         .contentShape(Rectangle())
         .contextMenu {
             Toggle("Show Text", isOn: $toolbarShowsText)
@@ -355,25 +384,64 @@ struct ToolbarVerticalMenuButtonLabel: View {
 final class ToolbarVerticalMenuHostView: NSView {
     weak var coordinator: ToolbarVerticalMenuHost.Coordinator?
     private var hostingView: NSHostingView<ToolbarVerticalMenuButtonLabel>?
+    private var baseLabel: ToolbarVerticalMenuButtonLabel?
+    private var isHovered = false
+    private var isPressed = false
 
     override var isFlipped: Bool { true }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        let options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect]
+        addTrackingArea(NSTrackingArea(rect: bounds, options: options, owner: self, userInfo: nil))
+    }
+
     func updateLabel(_ label: ToolbarVerticalMenuButtonLabel) {
-        if let hostingView {
-            hostingView.rootView = label
-            invalidateIntrinsicContentSize()
-            return
+        baseLabel = label
+        applyChrome()
+        if hostingView == nil {
+            let hostingView = NSHostingView(rootView: stampedLabel())
+            hostingView.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(hostingView)
+            NSLayoutConstraint.activate([
+                hostingView.leadingAnchor.constraint(equalTo: leadingAnchor),
+                hostingView.trailingAnchor.constraint(equalTo: trailingAnchor),
+                hostingView.topAnchor.constraint(equalTo: topAnchor),
+                hostingView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+            self.hostingView = hostingView
         }
-        let hostingView = NSHostingView(rootView: label)
-        hostingView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(hostingView)
-        NSLayoutConstraint.activate([
-            hostingView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            hostingView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            hostingView.topAnchor.constraint(equalTo: topAnchor),
-            hostingView.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
-        self.hostingView = hostingView
+        invalidateIntrinsicContentSize()
+    }
+
+    private func stampedLabel() -> ToolbarVerticalMenuButtonLabel {
+        guard var label = baseLabel else {
+            return ToolbarVerticalMenuButtonLabel(
+                title: "",
+                systemImage: "questionmark",
+                showsText: false,
+                toolbarShowsText: .constant(false)
+            )
+        }
+        label.isPressed = isPressed
+        label.isHovered = isHovered
+        return label
+    }
+
+    private func applyChrome() {
+        hostingView?.rootView = stampedLabel()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        applyChrome()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        isPressed = false
+        applyChrome()
     }
 
     override var intrinsicContentSize: NSSize {
@@ -382,10 +450,14 @@ final class ToolbarVerticalMenuHostView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard event.type == .leftMouseDown, let coordinator else { return }
+        isPressed = true
+        applyChrome()
         let menu = coordinator.makeMenu()
         // Flipped: y=0 top → anchor menu under the button.
         let location = NSPoint(x: bounds.minX, y: bounds.maxY)
         menu.popUp(positioning: nil, at: location, in: self)
+        isPressed = false
+        applyChrome()
     }
 }
 
@@ -431,21 +503,44 @@ private struct ToolbarActionLabelStyle: LabelStyle {
 }
 
 private extension View {
-    func toolbarActionChrome() -> some View {
-        background {
+    func toolbarActionChrome(isPressed: Bool = false, isHovered: Bool = false) -> some View {
+        let fillOpacity: Double
+        if isPressed {
+            fillOpacity = 0.18
+        } else if isHovered {
+            fillOpacity = 0.12
+        } else {
+            fillOpacity = 0.06
+        }
+        let strokeOpacity: Double = isPressed ? 0.35 : (isHovered ? 0.28 : 0.2)
+        return background {
             RoundedRectangle(cornerRadius: ToolbarMetrics.actionCornerRadius, style: .continuous)
-                .fill(Color.primary.opacity(0.06))
+                .fill(Color.primary.opacity(fillOpacity))
         }
         .overlay {
             RoundedRectangle(cornerRadius: ToolbarMetrics.actionCornerRadius, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.2), lineWidth: 0.5)
+                .strokeBorder(Color.primary.opacity(strokeOpacity), lineWidth: 0.5)
         }
     }
 }
 
 /// Rounded border wraps the full action label (icon + caption rows).
+/// Hover highlight + pressed state for v1.1.8 toolbar actions.
 private struct ToolbarActionButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.toolbarActionChrome()
+        configuration.label
+            .modifier(ToolbarHoverChrome(isPressed: configuration.isPressed))
+    }
+}
+
+/// Tracks hover separately so pressed and hovered paints differ.
+private struct ToolbarHoverChrome: ViewModifier {
+    let isPressed: Bool
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbarActionChrome(isPressed: isPressed, isHovered: isHovered)
+            .onHover { isHovered = $0 }
     }
 }
