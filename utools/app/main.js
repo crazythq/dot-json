@@ -1286,17 +1286,71 @@
     renderTree();
   }
 
+  function findToggleOn(id) {
+    const el = document.getElementById(id);
+    return !!(el && el.classList.contains("is-on"));
+  }
+
   function collectEditorOffsets(text, query) {
+    // returns [{start,end}, ...]
     const offsets = [];
     if (!query) return offsets;
-    let from = 0;
-    while (from <= text.length) {
-      const idx = text.indexOf(query, from);
-      if (idx === -1) break;
-      offsets.push(idx);
-      from = idx + query.length;
-      if (query.length === 0) break;
+    const matchCase = findToggleOn("find-case");
+    const wholeWord = findToggleOn("find-word");
+    const useRegex = findToggleOn("find-regex");
+    const inSelection = findToggleOn("find-selection");
+    let scopes = [{ start: 0, end: text.length }];
+    if (inSelection) {
+      const a = els.editor.selectionStart;
+      const b = els.editor.selectionEnd;
+      if (b > a) scopes = [{ start: a, end: b }];
+      else {
+        // 无选区：按全文搜并关闭开关
+        const btn = document.getElementById("find-selection");
+        if (btn) btn.classList.remove("is-on");
+      }
     }
+    function isWordChar(ch) {
+      return /[A-Za-z0-9_]/.test(ch);
+    }
+    function pushMatch(start, end) {
+      if (end <= start) return;
+      if (wholeWord && !useRegex) {
+        const before = start === 0 ? "" : text[start - 1];
+        const after = end >= text.length ? "" : text[end];
+        if ((before && isWordChar(before)) || (after && isWordChar(after))) return;
+      }
+      offsets.push({ start: start, end: end });
+    }
+    scopes.forEach(function (scope) {
+      const slice = text.slice(scope.start, scope.end);
+      if (useRegex) {
+        let pattern = query;
+        if (wholeWord) pattern = "\\b(?:" + query + ")\\b";
+        let re;
+        try {
+          re = new RegExp(pattern, matchCase ? "g" : "gi");
+        } catch (_e) {
+          return;
+        }
+        let m;
+        while ((m = re.exec(slice))) {
+          if (!m[0].length) { re.lastIndex += 1; continue; }
+          pushMatch(scope.start + m.index, scope.start + m.index + m[0].length);
+          if (m.index === re.lastIndex) re.lastIndex += 1;
+        }
+        return;
+      }
+      const hay = matchCase ? slice : slice.toLowerCase();
+      const needle = matchCase ? query : query.toLowerCase();
+      let from = 0;
+      while (from <= hay.length) {
+        const idx = hay.indexOf(needle, from);
+        if (idx === -1) break;
+        pushMatch(scope.start + idx, scope.start + idx + query.length);
+        from = idx + Math.max(query.length, 1);
+      }
+    });
     return offsets;
   }
 
@@ -1378,12 +1432,13 @@
     }
     const frag = document.createDocumentFragment();
     let cursor = 0;
-    state.editorMatches.forEach(function (start, i) {
+    state.editorMatches.forEach(function (match, i) {
+      const start = typeof match === "number" ? match : match.start;
+      const end = typeof match === "number" ? match + query.length : match.end;
       if (start < cursor) return;
       if (start > cursor) {
         frag.appendChild(document.createTextNode(text.slice(cursor, start)));
       }
-      const end = start + query.length;
       const mark = document.createElement("mark");
       if (i === state.editorMatchIndex) mark.className = "is-active";
       mark.textContent = text.slice(start, end);
@@ -1401,9 +1456,10 @@
   function selectEditorMatch(index, opts) {
     const options = opts || {};
     const query = editorSearchValue();
-    const start = state.editorMatches[index];
-    if (start == null || !query) return;
-    const end = start + query.length;
+    const match = state.editorMatches[index];
+    if (match == null || !query) return;
+    const start = typeof match === "number" ? match : match.start;
+    const end = typeof match === "number" ? match + query.length : match.end;
     if (!options.keepSearchFocus) {
       els.editor.focus();
       try {
@@ -1799,6 +1855,47 @@
     on("find-regex", function () { toggle("find-regex"); });
     on("find-selection", function () { toggle("find-selection"); });
     on("find-preserve", function () { const el = document.getElementById("find-preserve"); if (el) el.classList.toggle("is-on"); });
+    on(
+
+  function replaceEditorMatch(all) {
+    const replacement = ((document.getElementById("replace-input") || {}).value) || "";
+    if (!state.editorMatches.length) return;
+    const preserve = findToggleOn("find-preserve");
+    function preserveCase(template, original) {
+      if (original && original === original.toUpperCase() && original !== original.toLowerCase()) return template.toUpperCase();
+      if (original === String(original).toLowerCase()) return template.toLowerCase();
+      if (original && original[0] === original[0].toUpperCase() && original.slice(1) === original.slice(1).toLowerCase()) {
+        return template ? template[0].toUpperCase() + template.slice(1).toLowerCase() : template;
+      }
+      return template;
+    }
+    let text = els.editor.value;
+    const matches = state.editorMatches.slice();
+    if (all) {
+      for (let i = matches.length - 1; i >= 0; i -= 1) {
+        const m = matches[i];
+        const start = typeof m === "number" ? m : m.start;
+        const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
+        const original = text.slice(start, end);
+        const rep = preserve ? preserveCase(replacement, original) : replacement;
+        text = text.slice(0, start) + rep + text.slice(end);
+      }
+    } else {
+      const idx = state.editorMatchIndex >= 0 ? state.editorMatchIndex : 0;
+      const m = matches[idx];
+      if (!m) return;
+      const start = typeof m === "number" ? m : m.start;
+      const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
+      const original = text.slice(start, end);
+      const rep = preserve ? preserveCase(replacement, original) : replacement;
+      text = text.slice(0, start) + rep + text.slice(end);
+    }
+    setEditorText(text, { immediate: true });
+    markProgrammaticDirty();
+    applyEditorSearch(editorSearchValue(), { silent: true });
+  }
+"find-replace-one", function () { replaceEditorMatch(false); });
+    on("find-replace-all", function () { replaceEditorMatch(true); });
   })();
 
   // editor-search prev/next removed in v1.1.8
