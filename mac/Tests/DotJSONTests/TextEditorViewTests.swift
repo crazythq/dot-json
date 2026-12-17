@@ -479,4 +479,64 @@ struct TextEditorViewTests {
         #expect(source.contains("override var acceptsFirstResponder: Bool"))
         #expect(source.contains("window?.makeFirstResponder(self)"))
     }
+
+    /// 长字符串没有空格，按词折行不会断开；列宽必须超过可视宽度，才能横向滚到末尾。
+    @Test func treeColumnExtendsPastViewportForLongUnbrokenStrings() throws {
+        let viewModel = EditorViewModel()
+        let longValue = String(repeating: "a", count: 400)
+        viewModel.rawText = #"{"url":"\#(longValue)"}"#
+
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 220, height: 280))
+        scrollView.hasVerticalScroller = true
+        let outlineView = ContextMenuOutlineView(frame: scrollView.bounds)
+        outlineView.headerView = nil
+        outlineView.indentationPerLevel = 16
+        outlineView.rowHeight = 22
+        outlineView.usesAutomaticRowHeights = true
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("TreeColumn"))
+        column.resizingMask = .autoresizingMask
+        outlineView.addTableColumn(column)
+        let coordinator = TreeView.Coordinator()
+        coordinator.outlineView = outlineView
+        outlineView.dataSource = coordinator
+        outlineView.delegate = coordinator
+        scrollView.documentView = outlineView
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 220, height: 280),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = scrollView
+        scrollView.frame = window.contentView?.bounds ?? scrollView.frame
+        window.layoutIfNeeded()
+
+        coordinator.reloadIfNeeded(viewModel: viewModel)
+        outlineView.layoutSubtreeIfNeeded()
+
+        let visibleWidth = scrollView.contentView.bounds.width
+        #expect(visibleWidth > 0)
+        #expect(visibleWidth < 400)
+        #expect(column.width > visibleWidth + 100)
+        #expect(outlineView.frame.width > visibleWidth + 100)
+        #expect(scrollView.hasHorizontalScroller)
+
+        let valueRow = try #require((0..<outlineView.numberOfRows).first { row in
+            guard let item = outlineView.item(atRow: row) as? JSONTree.Item else { return false }
+            if case .string(let value) = item.node {
+                return value == longValue
+            }
+            return false
+        })
+        let cell = try #require(
+            outlineView.view(atColumn: 0, row: valueRow, makeIfNecessary: true) as? NSTableCellView
+        )
+        outlineView.layoutSubtreeIfNeeded()
+        let textField = try #require(cell.textField)
+        let textWidth = textField.attributedStringValue.size().width
+        let cellFrame = outlineView.frameOfCell(atColumn: 0, row: valueRow)
+        #expect(textWidth > visibleWidth + 100)
+        #expect(cellFrame.width >= textWidth + 8)
+    }
 }

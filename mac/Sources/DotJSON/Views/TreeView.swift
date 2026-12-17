@@ -90,6 +90,7 @@ struct TreeView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
         scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
@@ -111,11 +112,16 @@ struct TreeView: NSViewRepresentable {
         outlineView.doubleAction = #selector(Coordinator.doubleClicked(_:))
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("TreeColumn"))
-        column.resizingMask = .autoresizingMask
+        column.resizingMask = []
+        column.minWidth = 80
+        column.maxWidth = .greatestFiniteMagnitude
         outlineView.addTableColumn(column)
+        outlineView.autoresizesOutlineColumn = false
+        outlineView.columnAutoresizingStyle = .noColumnAutoresizing
 
         context.coordinator.outlineView = outlineView
         scrollView.documentView = outlineView
+        context.coordinator.observeClipView(scrollView)
         return scrollView
     }
 
@@ -151,6 +157,28 @@ struct TreeView: NSViewRepresentable {
 
         /// 程序化展开/收起期间为 true，防止 delegate 回调污染用户状态。
         private var isApplyingSystemExpansion = false
+
+        /// 当前已展开行里，单行全文所需的最大列宽。搜索高亮不重算。
+        private var cachedContentWidth: CGFloat = 0
+
+        deinit {
+            NotificationCenter.default.removeObserver(self)
+        }
+
+        /// 视口变宽时把列铺满可视区域；内容更宽时保持全文宽度，避免滚动范围被视口裁掉。
+        func observeClipView(_ scrollView: NSScrollView) {
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(clipViewBoundsChanged(_:)),
+                name: NSView.boundsDidChangeNotification,
+                object: scrollView.contentView
+            )
+        }
+
+        @objc private func clipViewBoundsChanged(_ notification: Notification) {
+            applyCachedColumnWidth()
+        }
 
         /// 创建树节点右键菜单。
         ///
@@ -283,6 +311,7 @@ struct TreeView: NSViewRepresentable {
             defer { isApplyingSystemExpansion = false }
             outlineView.expandItem(liveItem, expandChildren: true)
             lastAppliedExpandedIDs = expansionState.effectiveExpandedIDs
+            applyCachedColumnWidth()
         }
 
         /// 收起右键节点及其全部已展开子孙。
@@ -393,7 +422,9 @@ struct TreeView: NSViewRepresentable {
                     lastTreeSearchQuery = ""
                     expansionState = TreeExpansionState()
                     lastAppliedExpandedIDs = []
+                    cachedContentWidth = 0
                     outlineView?.reloadData()
+                    applyCachedColumnWidth()
                 }
                 return
             }
@@ -414,6 +445,7 @@ struct TreeView: NSViewRepresentable {
                 expansionState.recordUserExpanded(.root)
                 outlineView?.reloadData()
                 applyEffectiveExpansion(tree: tree)
+                remeasureColumnContentWidth()
             }
 
             updateSearchSession(
@@ -424,6 +456,8 @@ struct TreeView: NSViewRepresentable {
                 indexChanged: indexChanged,
                 tree: tree
             )
+
+            applyCachedColumnWidth()
 
             lastTreeSearchQuery = viewModel.treeSearchQuery
             lastTreeSearchMatches = viewModel.treeSearchMatches
@@ -535,14 +569,16 @@ struct TreeView: NSViewRepresentable {
 
         // MARK: - NSOutlineViewDelegate
 
-        /// 把真实用户展开写入用户状态；系统展开由 guard 排除。
+        /// 把真实用户展开写入用户状态；系统展开不写入用户状态，但仍要按新行加宽列。
         func outlineViewItemDidExpand(_ notification: Notification) {
-            guard !isApplyingSystemExpansion,
-                  let item = notification.userInfo?["NSObject"] as? JSONTree.Item else {
+            guard let item = notification.userInfo?["NSObject"] as? JSONTree.Item else {
                 return
             }
-            expansionState.recordUserExpanded(item.id)
-            lastAppliedExpandedIDs.insert(item.id)
+            if !isApplyingSystemExpansion {
+                expansionState.recordUserExpanded(item.id)
+                lastAppliedExpandedIDs.insert(item.id)
+            }
+            widenColumnForExpandedItem(item)
         }
 
         /// 把真实用户收起写入用户状态，并阻止本次搜索再次强行展开。
@@ -690,6 +726,75 @@ struct TreeView: NSViewRepresentable {
                 byExtendingSelection: false
             )
             outlineView.scrollRowToVisible(row)
+        }
+
+        /// 树结构变化后，按当前已展开行重算单行全文所需列宽。
+        private func remeasureColumnContentWidth() {
+            guard let outlineView else { return }
+            prepareColumnForContentScroll(outlineView)
+            var widest: CGFloat = 0
+            for row in 0..<outlineView.numberOfRows {
+                guard let item = outlineView.item(atRow: row) as? JSONTree.Item else { continue }
+                widest = max(widest, rowContentWidth(for: item, in: outlineView))
+            }
+            cachedContentWidth = widest
+        }
+
+        /// 展开节点时只测量该节点和它的直接子行，避免搜索切结果时扫描全部行。
+        private func widenColumnForExpandedItem(_ item: JSONTree.Item) {
+            guard let outlineView, let root = lastTreeRoot else { return }
+            prepareColumnForContentScroll(outlineView)
+            var widest = cachedContentWidth
+            widest = max(widest, rowContentWidth(for: item, in: outlineView))
+            let tree = JSONTree(root: root)
+            let childCount = tree.numberOfChildren(of: item)
+            for index in 0..<childCount {
+                guard let child = tree.child(of: item, at: index) else { continue }
+                widest = max(widest, rowContentWidth(for: child, in: outlineView))
+            }
+            guard widest > cachedContentWidth + 0.5 else { return }
+            cachedContentWidth = widest
+            // 系统展开还在通知栈里，等 reload 结束再改列宽，避免大纲重入。
+            if !isApplyingSystemExpansion {
+                applyCachedColumnWidth()
+            }
+        }
+
+        /// 列宽不再被锁成可视宽度，长行才能把文档撑出横向滚动范围。
+        private func prepareColumnForContentScroll(_ outlineView: NSOutlineView) {
+            outlineView.enclosingScrollView?.hasHorizontalScroller = true
+            outlineView.autoresizesOutlineColumn = false
+            outlineView.columnAutoresizingStyle = .noColumnAutoresizing
+            guard let column = outlineView.tableColumns.first else { return }
+            column.resizingMask = []
+            column.minWidth = 80
+            column.maxWidth = .greatestFiniteMagnitude
+        }
+
+        /// 单行文本宽度，加上该层缩进和单元格内边距。
+        private func rowContentWidth(for item: JSONTree.Item, in outlineView: NSOutlineView) -> CGFloat {
+            let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+            let text = "\(item.key): \(item.node.summary)" as NSString
+            let textWidth = ceil(text.size(withAttributes: [.font: font]).width)
+            let level = CGFloat(max(outlineView.level(forItem: item), 0))
+            let indent = (level + 1) * outlineView.indentationPerLevel
+            // 文本框左右各 4pt，再留余量给单元格间距和末尾裁切。
+            return indent + textWidth + 16
+        }
+
+        /// 列至少铺满可视区域；内容更宽时扩展到全文宽度。
+        private func applyCachedColumnWidth() {
+            guard let outlineView, let column = outlineView.tableColumns.first else { return }
+            prepareColumnForContentScroll(outlineView)
+            let visible = outlineView.enclosingScrollView?.contentView.bounds.width ?? 0
+            let target = max(cachedContentWidth, visible)
+            guard target > 0, abs(column.width - target) > 0.5 else { return }
+            column.width = target
+            let rowCount = outlineView.numberOfRows
+            guard rowCount > 0 else { return }
+            outlineView.noteHeightOfRows(
+                withIndexesChanged: IndexSet(integersIn: 0..<rowCount)
+            )
         }
     }
 }
