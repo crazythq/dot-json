@@ -101,6 +101,9 @@
     if (bar) bar.hidden = true;
     const row = document.getElementById("editor-replace-row");
     if (row) row.hidden = true;
+    state.editorFindSelectionScope = null;
+    const selBtn = document.getElementById("find-selection");
+    if (selBtn) selBtn.classList.remove("is-on");
     if (els.editor) els.editor.focus();
   }
 
@@ -123,6 +126,7 @@
     matchIndex: -1,
     editorMatches: [],
     editorMatchIndex: -1,
+    editorFindSelectionScope: null,
     searchTimer: null,
     editorSearchTimer: null,
     editorSearchApplied: "",
@@ -1327,11 +1331,16 @@
     const inSelection = findToggleOn("find-selection");
     let scopes = [{ start: 0, end: text.length }];
     if (inSelection) {
-      const a = els.editor.selectionStart;
-      const b = els.editor.selectionEnd;
-      if (b > a) scopes = [{ start: a, end: b }];
-      else {
-        // 无选区：按全文搜并关闭开关
+      let scope = state.editorFindSelectionScope;
+      if (!scope || scope.end <= scope.start) {
+        const a = els.editor.selectionStart;
+        const b = els.editor.selectionEnd;
+        if (b > a) scope = { start: a, end: b };
+      }
+      if (scope && scope.end > scope.start) {
+        scopes = [{ start: scope.start, end: scope.end }];
+      } else {
+        state.editorFindSelectionScope = null;
         const btn = document.getElementById("find-selection");
         if (btn) btn.classList.remove("is-on");
       }
@@ -1873,19 +1882,30 @@
         if (event.key === "Enter") {
           const q = editorSearchValue();
           pushEditorFindHistory(q);
+          if (!q) {
+            event.preventDefault();
+            return;
+          }
+          const focusOpts = { keepSearchFocus: true };
           if (!state.editorMatches.length || state.editorSearchApplied !== q) {
             applyEditorSearch(q, { silent: true });
             state.editorSearchApplied = q;
+            if (state.editorMatches.length) {
+              state.editorMatchIndex = event.shiftKey ? state.editorMatches.length - 1 : 0;
+              selectEditorMatch(state.editorMatchIndex, focusOpts);
+              updateEditorSearchCount();
+            }
+          } else {
+            gotoEditorMatch(event.shiftKey ? -1 : 1, focusOpts);
           }
-          if (event.shiftKey) stepEditorMatch(-1); else stepEditorMatch(1);
           event.preventDefault();
         }
       });
     }
     function on(id, fn) { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); }
     on("find-close", hideEditorFindBar);
-    on("find-prev", function () { stepEditorMatch(-1); });
-    on("find-next", function () { stepEditorMatch(1); });
+    on("find-prev", function () { gotoEditorMatch(-1, { keepSearchFocus: true }); });
+    on("find-next", function () { gotoEditorMatch(1, { keepSearchFocus: true }); });
     on("find-toggle-replace", function () {
       const row = document.getElementById("editor-replace-row");
       const btn = document.getElementById("find-toggle-replace");
@@ -1897,7 +1917,20 @@
     on("find-case", function () { toggle("find-case"); });
     on("find-word", function () { toggle("find-word"); });
     on("find-regex", function () { toggle("find-regex"); });
-    on("find-selection", function () { toggle("find-selection"); });
+    on("find-selection", function () {
+      const el = document.getElementById("find-selection");
+      if (!el) return;
+      const turningOn = !el.classList.contains("is-on");
+      el.classList.toggle("is-on");
+      if (turningOn) {
+        const a = els.editor.selectionStart;
+        const b = els.editor.selectionEnd;
+        state.editorFindSelectionScope = b > a ? { start: a, end: b } : null;
+      } else {
+        state.editorFindSelectionScope = null;
+      }
+      applyEditorSearch(editorSearchValue(), { silent: true });
+    });
     on("find-preserve", function () { const el = document.getElementById("find-preserve"); if (el) el.classList.toggle("is-on"); });
     on("find-replace-one", function () { replaceEditorMatch(false); });
     on("find-replace-all", function () { replaceEditorMatch(true); });

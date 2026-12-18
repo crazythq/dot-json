@@ -11,6 +11,8 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     private var options = EditorFindEngine.Options()
     private var matches: [EditorFindEngine.Match] = []
     private var activeIndex = 0
+    /// Selection ranges pinned when "Find in Selection" is enabled (not updated when stepping matches).
+    private var pinnedSelectionRanges: [NSRange] = []
     private var findHistoryStore = FindHistory()
 
     private let container = NSView()
@@ -209,6 +211,13 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
     @objc private func toggleSelection() {
         options.findInSelection = selectionButton.state == .on
+        if options.findInSelection, let textView {
+            pinnedSelectionRanges = textView.selectedRanges
+                .compactMap { $0 as? NSRange }
+                .filter { $0.length > 0 }
+        } else {
+            pinnedSelectionRanges = []
+        }
         refreshMatches(selectFirst: true)
     }
 
@@ -276,13 +285,21 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     func refreshMatches(selectFirst: Bool) {
         guard let textView else { return }
         var opts = options
-        var selections = textView.selectedRanges.compactMap { $0 as? NSRange }
+        var selections: [NSRange] = []
+        if opts.findInSelection {
+            if !pinnedSelectionRanges.isEmpty {
+                selections = pinnedSelectionRanges
+            } else {
+                selections = textView.selectedRanges.compactMap { $0 as? NSRange }
+            }
+        }
 
         // 打开“选区内查找”但没有选区时：按全文搜并关闭开关。
         if opts.findInSelection && selections.allSatisfy({ $0.length == 0 }) {
             opts.findInSelection = false
             options.findInSelection = false
             selectionButton.state = .off
+            pinnedSelectionRanges = []
             selections = []
         }
 
