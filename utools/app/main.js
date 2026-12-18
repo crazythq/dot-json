@@ -1936,6 +1936,17 @@
     on("find-replace-all", function () { replaceEditorMatch(true); });
   })();
 
+  function adjustEditorFindScopeForReplace(editStart, editEnd, replacementLength) {
+    const FindScope = window.DotJSONEditorFindScope;
+    if (!findToggleOn("find-selection") || !state.editorFindSelectionScope || !FindScope) return;
+    state.editorFindSelectionScope = FindScope.adjustScopeForReplacement(
+      state.editorFindSelectionScope,
+      editStart,
+      editEnd,
+      replacementLength
+    );
+  }
+
   function replaceEditorMatch(all) {
     const replacementText = ((document.getElementById("replace-input") || {}).value) || "";
     if (!state.editorMatches.length) return;
@@ -1957,6 +1968,7 @@
         const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
         const original = text.slice(start, end);
         const rep = preserve ? preserveCase(replacementText, original) : replacementText;
+        adjustEditorFindScopeForReplace(start, end, rep.length);
         text = text.slice(0, start) + rep + text.slice(end);
       }
     } else {
@@ -1967,6 +1979,7 @@
       const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
       const original = text.slice(start, end);
       const rep = preserve ? preserveCase(replacementText, original) : replacementText;
+      adjustEditorFindScopeForReplace(start, end, rep.length);
       text = text.slice(0, start) + rep + text.slice(end);
     }
     setEditorText(text, { immediate: true });

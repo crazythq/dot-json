@@ -254,6 +254,13 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             replacement = EditorFindEngine.preservedCaseReplacement(template: replacement, original: original)
         }
         if textView.shouldChangeText(in: match.range, replacementString: replacement) {
+            if options.findInSelection, !pinnedSelectionRanges.isEmpty {
+                pinnedSelectionRanges = EditorFindEngine.adjustSelectionRanges(
+                    pinnedSelectionRanges,
+                    forReplacementAt: match.range,
+                    replacementLength: (replacement as NSString).length
+                )
+            }
             textView.replaceCharacters(in: match.range, with: replacement)
             textView.didChangeText()
         }
@@ -270,6 +277,13 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             var replacement = replaceField.stringValue
             if options.preserveCase {
                 replacement = EditorFindEngine.preservedCaseReplacement(template: replacement, original: original)
+            }
+            if options.findInSelection, !pinnedSelectionRanges.isEmpty {
+                pinnedSelectionRanges = EditorFindEngine.adjustSelectionRanges(
+                    pinnedSelectionRanges,
+                    forReplacementAt: match.range,
+                    replacementLength: (replacement as NSString).length
+                )
             }
             text = (text as NSString).replacingCharacters(in: match.range, with: replacement)
         }

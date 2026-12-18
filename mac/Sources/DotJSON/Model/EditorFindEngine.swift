@@ -94,6 +94,53 @@ struct EditorFindEngine: Sendable {
         return results
     }
 
+    /// Shift pinned editor selection scopes after a replacement changes text length.
+    static func adjustSelectionRanges(
+        _ ranges: [NSRange],
+        forReplacementAt replacedRange: NSRange,
+        replacementLength: Int
+    ) -> [NSRange] {
+        let delta = replacementLength - replacedRange.length
+        guard delta != 0 else { return ranges }
+        let editStart = replacedRange.location
+        let editEnd = NSMaxRange(replacedRange)
+        return ranges.map { pin in
+            adjustSelectionRange(
+                pin,
+                editStart: editStart,
+                editEnd: editEnd,
+                delta: delta,
+                replacementLength: replacementLength
+            )
+        }
+    }
+
+    private static func adjustSelectionRange(
+        _ pin: NSRange,
+        editStart: Int,
+        editEnd: Int,
+        delta: Int,
+        replacementLength: Int
+    ) -> NSRange {
+        let pinStart = pin.location
+        let pinEnd = NSMaxRange(pin)
+        if editEnd <= pinStart {
+            return NSRange(location: pinStart + delta, length: pin.length)
+        }
+        if editStart >= pinEnd {
+            return pin
+        }
+        var newStart = pinStart
+        var newEnd = pinEnd + delta
+        if editStart < pinStart {
+            newStart = editStart + replacementLength
+        }
+        if newEnd < newStart {
+            newEnd = newStart
+        }
+        return NSRange(location: newStart, length: newEnd - newStart)
+    }
+
     /// Apply preserve-case transformation of `template` using `original`'s casing pattern.
     static func preservedCaseReplacement(template: String, original: String) -> String {
         if !original.isEmpty, original == original.uppercased(), original != original.lowercased() {
