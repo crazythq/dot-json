@@ -62,28 +62,34 @@ struct ToolbarView: View {
             ToolbarMenuEntry(
                 title: String(localized: "toolbar.convert.toXML", bundle: DotJSONResourceBundle.bundle)
             ) {
+                guard let doc = workspace.activeDocument else { return }
                 do {
-                    try workspace.activeDocument?.toXML()
+                    let text = try doc.serializedXML()
+                    workspace.openConvertedTab(from: doc, formatLabel: "XML", text: text)
                 } catch {
-                    workspace.activeDocument?.reportFileError(error)
+                    doc.reportFileError(error)
                 }
             },
             ToolbarMenuEntry(
                 title: String(localized: "toolbar.convert.toYAML", bundle: DotJSONResourceBundle.bundle)
             ) {
+                guard let doc = workspace.activeDocument else { return }
                 do {
-                    try workspace.activeDocument?.toYAML()
+                    let text = try doc.serializedYAML()
+                    workspace.openConvertedTab(from: doc, formatLabel: "YAML", text: text)
                 } catch {
-                    workspace.activeDocument?.reportFileError(error)
+                    doc.reportFileError(error)
                 }
             },
             ToolbarMenuEntry(
                 title: String(localized: "toolbar.convert.toTOML", bundle: DotJSONResourceBundle.bundle)
             ) {
+                guard let doc = workspace.activeDocument else { return }
                 do {
-                    try workspace.activeDocument?.toTOML()
+                    let text = try doc.serializedTOML()
+                    workspace.openConvertedTab(from: doc, formatLabel: "TOML", text: text)
                 } catch {
-                    workspace.activeDocument?.reportFileError(error)
+                    doc.reportFileError(error)
                 }
             },
         ]

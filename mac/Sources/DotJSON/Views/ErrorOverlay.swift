@@ -19,6 +19,15 @@ struct ErrorOverlay: View {
                         .foregroundColor(Color(hex: "#fca5a5"))
                 }
                 Spacer()
+                Button {
+                    workspace.activeDocument?.dismissErrorMessage()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(Color(hex: "#fca5a5"))
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)

@@ -22,6 +22,24 @@ struct WorkspaceViewModelTests {
         #expect(second.documentTitle == "Untitled \(second.untitledNumber)")
     }
 
+    /// 格式转换在新标签页打开，来源标签页正文不变。
+    @Test func openConvertedTabPreservesSourceAndNamesTab() {
+        let ws = WorkspaceViewModel()
+        ws.newTab()
+        let sourceIndex = ws.activeTabIndex
+        let source = ws.activeDocument!
+        source.rawText = #"{"a":1}"#
+        source.rename(to: "测试JSON")
+
+        ws.openConvertedTab(from: source, formatLabel: "XML", text: "<a>1</a>")
+
+        #expect(ws.tabs.count == sourceIndex + 2)
+        #expect(ws.activeTabIndex == sourceIndex + 1)
+        #expect(ws.tabs[sourceIndex].rawText == #"{"a":1}"#)
+        #expect(ws.activeDocument?.customTitle == "测试JSON - XML")
+        #expect(ws.activeDocument?.rawText == "<a>1</a>")
+    }
+
     /// 通过 Workspace 重命名后，标签页标题更新为自定义名称。
     @Test func renameTabUpdatesTitle() {
         let ws = WorkspaceViewModel()

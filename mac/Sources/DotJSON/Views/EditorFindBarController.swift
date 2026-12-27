@@ -33,15 +33,16 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     private var replaceRow: NSView?
     private var heightConstraint: NSLayoutConstraint?
 
-    func install(in host: NSView, textView: JSONTextView) {
+    func install(in host: NSView, textView: JSONTextView, positionedAbove sibling: NSView) {
         self.hostView = host
         self.textView = textView
         container.isHidden = true
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor(calibratedWhite: 0.18, alpha: 0.98).cgColor
         container.layer?.cornerRadius = 6
+        container.layer?.zPosition = 1000
         container.translatesAutoresizingMaskIntoConstraints = false
-        host.addSubview(container)
+        host.addSubview(container, positioned: .above, relativeTo: sibling)
 
         heightConstraint = container.heightAnchor.constraint(equalToConstant: 36)
         NSLayoutConstraint.activate([
@@ -81,9 +82,9 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         toggleReplaceButton.target = self
         toggleReplaceButton.action = #selector(toggleReplace)
 
+        configureFindInput(findField)
         findField.placeholderString = "Find (↑↓ for history)"
         findField.delegate = self
-        findField.font = .systemFont(ofSize: 12)
         findField.target = self
         findField.action = #selector(findFieldAction)
 
@@ -111,14 +112,17 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         configureIcon(closeButton, symbol: "xmark", toolTip: "Close (Esc)")
         closeButton.action = #selector(hideAction)
 
+        configureFindInput(replaceField)
         replaceField.placeholderString = "Replace"
-        replaceField.font = .systemFont(ofSize: 12)
         configureToggle(preserveCaseButton, title: "AB", toolTip: "Preserve Case (⌥⌘P)")
         preserveCaseButton.action = #selector(togglePreserveCase)
         configureIcon(replaceOneButton, symbol: "arrow.right.square", toolTip: "Replace (↩)")
         replaceOneButton.action = #selector(replaceOne)
         configureIcon(replaceAllButton, symbol: "arrow.right.to.line.compact", toolTip: "Replace All (⌘↩)")
         replaceAllButton.action = #selector(replaceAll)
+
+        findField.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        findField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let findRow = NSStackView(views: [
             toggleReplaceButton, findField, matchCaseButton, wholeWordButton, regexButton,
@@ -127,6 +131,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         findRow.orientation = .horizontal
         findRow.spacing = 4
         findRow.alignment = .centerY
+        findRow.distribution = .fill
         findRow.translatesAutoresizingMaskIntoConstraints = false
 
         let replaceRow = NSStackView(views: [
@@ -158,6 +163,17 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleKey(event) ?? event
         }
+    }
+
+    private func configureFindInput(_ field: NSTextField) {
+        field.font = .systemFont(ofSize: 12)
+        field.isBezeled = true
+        field.bezelStyle = .roundedBezel
+        field.isBordered = true
+        field.drawsBackground = true
+        field.backgroundColor = NSColor(hex: "#1e1e1e")
+        field.textColor = NSColor(hex: "#d4d4d4")
+        field.focusRingType = .default
     }
 
     private func configureToggle(_ button: NSButton, title: String, toolTip: String?) {

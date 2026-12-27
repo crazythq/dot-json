@@ -252,22 +252,22 @@ final class EditorViewModel: Identifiable {
         return value
     }
 
-    /// 将当前 JSON 转为 YAML 并写回编辑器；失败时内容不变。
-    func toYAML() throws {
+    /// 将当前 JSON 转为 YAML 文本；失败时抛错，不改写 `rawText`。
+    func serializedYAML() throws -> String {
         guard let node = parseOrRepair() else { throw ConvertError.failed }
-        rawText = YAMLSerializer.serialize(node, indent: indent.rawValue)
+        return YAMLSerializer.serialize(node, indent: indent.rawValue)
     }
 
-    /// 将当前 JSON 转为 TOML 并写回编辑器；失败时内容不变。
-    func toTOML() throws {
+    /// 将当前 JSON 转为 TOML 文本；失败时抛错，不改写 `rawText`。
+    func serializedTOML() throws -> String {
         guard let node = parseOrRepair() else { throw ConvertError.failed }
-        rawText = try TOMLSerializer.serialize(node)
+        return try TOMLSerializer.serialize(node)
     }
 
-    /// 将当前 JSON 转为 XML 并写回编辑器；失败时内容不变。
-    func toXML() throws {
+    /// 将当前 JSON 转为 XML 文本；失败时抛错，不改写 `rawText`。
+    func serializedXML() throws -> String {
         guard let node = parseOrRepair() else { throw ConvertError.failed }
-        rawText = try XMLSerializer.serialize(node, indent: indent.rawValue)
+        return try XMLSerializer.serialize(node, indent: indent.rawValue)
     }
 
     // MARK: - Search
@@ -397,6 +397,12 @@ final class EditorViewModel: Identifiable {
 
     func reportFileError(_ error: any Error) {
         errorMessage = error.localizedDescription
+        errorLineNumber = 0
+    }
+
+    /// 用户手动关闭底部错误条时清除提示，不修改正文。
+    func dismissErrorMessage() {
+        errorMessage = nil
         errorLineNumber = 0
     }
 

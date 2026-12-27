@@ -286,14 +286,14 @@ struct TextEditorView: NSViewRepresentable {
         // v1.1.8: 自定义查找条，不再使用系统 find bar。
         textView.usesFindBar = false
         textView.isIncrementalSearchingEnabled = false
-        let findBar = EditorFindBarController()
-        findBar.install(in: containerView, textView: textView)
-        textView.findBarController = findBar
-        context.coordinator.findBarController = findBar
         let rulerView = LineNumberRulerView(scrollView: scrollView)
         rulerView.clientView = textView
         containerView.addSubview(rulerView)
         containerView.addSubview(scrollView)
+        let findBar = EditorFindBarController()
+        findBar.install(in: containerView, textView: textView, positionedAbove: scrollView)
+        textView.findBarController = findBar
+        context.coordinator.findBarController = findBar
         NSLayoutConstraint.activate([
             rulerView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
             rulerView.topAnchor.constraint(equalTo: containerView.topAnchor),

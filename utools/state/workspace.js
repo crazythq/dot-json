@@ -145,6 +145,32 @@
     ws.tabs[index].title = title == null ? "" : String(title).trim();
   }
 
+  function tabTitleForDoc(doc, index) {
+    if (doc.title) return String(doc.title);
+    if (doc.fileName) return String(doc.fileName);
+    return "Untitled " + (index + 1);
+  }
+
+  /** XML/YAML/TOML 成功：新标签页展示结果，来源标签页正文不变。 */
+  function openConvertedTab(ws, sourceIndex, formatLabel, text, opts) {
+    const options = opts || {};
+    if (sourceIndex < 0 || sourceIndex >= ws.tabs.length) {
+      return { ok: false, error: "no source" };
+    }
+    if (ws.tabs.length >= MAX_TABS) {
+      return { ok: false, error: "max tabs" };
+    }
+    const src = ws.tabs[sourceIndex];
+    const base = tabTitleForDoc(src, sourceIndex);
+    const created = newTab(ws);
+    if (!created.ok) return created;
+    const doc = activeDoc(ws);
+    doc.title = base + " - " + String(formatLabel);
+    Doc().setText(doc, text == null ? "" : String(text), { markDirty: true });
+    if (options.indentKey) Doc().setIndent(doc, options.indentKey);
+    return { ok: true };
+  }
+
   function openPath(ws, info) {
     const filePath = info && info.filePath ? String(info.filePath) : "";
     if (filePath) {
@@ -271,6 +297,7 @@
     closeOthers,
     duplicateTab,
     renameTab,
+    openConvertedTab,
     openPath,
     isReusableEmpty,
     findReusableEmptyIndex,

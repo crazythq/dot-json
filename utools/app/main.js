@@ -1670,6 +1670,23 @@
     }
   }
 
+  function openConvertResultTab(formatLabel, text) {
+    const srcIndex = ws.activeIndex;
+    const src = activeDoc();
+    if (!src) return false;
+    flushEditorToActiveDoc();
+    const created = WS.openConvertedTab(ws, srcIndex, formatLabel, text, { indentKey: src.indentKey });
+    if (!created.ok) {
+      setStatus(created.error === "max tabs" ? "标签已达上限（20）" : "无法新建标签", "error");
+      return false;
+    }
+    bindActiveDocToEditor();
+    restoreSearchFromDoc(activeDoc());
+    renderTabs();
+    scheduleParse(true);
+    return true;
+  }
+
   function convertEditor(kind) {
     const FC = globalThis.DotJSONFormatConvert;
     if (!FC) {
@@ -1679,14 +1696,16 @@
     const doc = activeDoc();
     const indentKey = doc ? doc.indentKey : els.indent.value;
     const original = els.editor.value;
+    const labels = { xml: "XML", yaml: "YAML", toml: "TOML" };
     try {
       let text;
       if (kind === "xml") text = FC.toXML(original, indentKey);
       else if (kind === "yaml") text = FC.toYAML(original, indentKey);
       else if (kind === "toml") text = FC.toTOML(original);
       else throw new Error("未知转换类型");
-      setEditorText(text, { immediate: true });
-      markProgrammaticDirty();
+      const label = labels[kind];
+      if (!label) throw new Error("未知转换类型");
+      if (!openConvertResultTab(label, text)) return;
       setStatus("已转换", "ok");
     } catch (err) {
       setStatus((err && err.message) || "转换失败", "error");
