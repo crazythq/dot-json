@@ -101,6 +101,8 @@
     if (bar) bar.hidden = true;
     const row = document.getElementById("editor-replace-row");
     if (row) row.hidden = true;
+    const toggleBtn = document.getElementById("find-toggle-replace");
+    if (toggleBtn) toggleBtn.textContent = ">";
     state.editorFindSelectionScope = null;
     const selBtn = document.getElementById("find-selection");
     if (selBtn) selBtn.classList.remove("is-on");
@@ -1877,6 +1879,16 @@
   });
 
   (function bindEditorFindBar() {
+    const findBar = document.getElementById("editor-find-bar");
+    if (findBar) {
+      findBar.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          hideEditorFindBar();
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      });
+    }
     const findInput = document.getElementById("find-input");
     if (findInput) {
       findInput.addEventListener("input", function () {

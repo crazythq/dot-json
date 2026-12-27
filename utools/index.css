@@ -1089,16 +1089,30 @@ body {
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  min-width: 0;
+  max-width: calc(100% - 60px);
+  box-sizing: border-box;
+}
+.editor-find-bar[hidden] {
+  display: none !important;
 }
 .editor-find-row,
 .editor-replace-row {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.editor-replace-row[hidden] {
+  display: none !important;
 }
 .editor-find-bar input {
-  flex: 1;
-  min-width: 140px;
+  flex: 1 1 auto;
+  min-width: 56px;
   border: 1px solid var(--border);
   background: #1e1e1e;
   color: var(--text);
@@ -1115,6 +1129,7 @@ body {
   padding: 2px 8px;
   font: inherit;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .editor-find-bar button:hover {
   background: #333;
@@ -1129,6 +1144,7 @@ body {
   border-color: #6a8a4a;
 }
 .find-count {
+  flex-shrink: 0;
   min-width: 72px;
   text-align: right;
   font-variant-numeric: tabular-nums;
