@@ -105,9 +105,10 @@
     const expanded = !!(row && !row.hidden);
     if (bar) bar.classList.toggle("is-replace-open", expanded);
     const expandIcon = document.querySelector(".find-expand-codicon");
-    if (expandIcon) {
-      expandIcon.classList.toggle("codicon-chevron-right", !expanded);
-      expandIcon.classList.toggle("codicon-chevron-down", expanded);
+    if (expandIcon && expandIcon instanceof HTMLImageElement) {
+      expandIcon.src = expanded
+        ? "assets/codicons/chevron-down.svg"
+        : "assets/codicons/chevron-right.svg";
     }
   }
 

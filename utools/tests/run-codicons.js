@@ -46,5 +46,15 @@ required.filter((n) => n.endsWith(".svg")).forEach(function (name) {
   ok(crypto.createHash("sha256").update(a).digest("hex") === crypto.createHash("sha256").update(b).digest("hex"), name + " mac utools match");
 });
 
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+ok(!html.includes("mask-image:"), "index.html does not use css mask for codicons");
+ok(html.includes('src="assets/codicons/arrow-up.svg"'), "index.html img references official svg");
+
+const pkg = fs.readFileSync(
+  path.join(__dirname, "..", "..", "mac", "Package.swift"),
+  "utf8"
+);
+ok(pkg.includes('.copy("Resources/Codicons")'), "Package.swift copies Codicons folder");
+
 if (failed) process.exit(1);
 console.log("\nall passed");

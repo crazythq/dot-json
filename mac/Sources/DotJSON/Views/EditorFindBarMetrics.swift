@@ -4,14 +4,14 @@ enum EditorFindBarMetrics {
     static let rowHeight: CGFloat = 26
     static let widgetWidth: CGFloat = 418
     static let chevronWidth: CGFloat = 16
-    static let widgetBackground = NSColor(hex: "#252526")!
-    static let widgetBorder = NSColor(hex: "#454545")!
-    static let fieldBackground = NSColor(hex: "#3c3c3c")!
-    static let fieldBorder = NSColor(hex: "#3c3c3c")!
-    static let focusBorder = NSColor(hex: "#007acc")!
-    static let primaryText = NSColor(hex: "#cccccc")!
-    static let mutedText = NSColor(hex: "#858585")!
-    static let errorText = NSColor(hex: "#f48771")!
+    static let widgetBackground = NSColor(hex: "#252526")
+    static let widgetBorder = NSColor(hex: "#454545")
+    static let fieldBackground = NSColor(hex: "#3c3c3c")
+    static let fieldBorder = NSColor(hex: "#3c3c3c")
+    static let focusBorder = NSColor(hex: "#007acc")
+    static let primaryText = NSColor(hex: "#cccccc")
+    static let mutedText = NSColor(hex: "#858585")
+    static let errorText = NSColor(hex: "#f48771")
 }
 
 @MainActor

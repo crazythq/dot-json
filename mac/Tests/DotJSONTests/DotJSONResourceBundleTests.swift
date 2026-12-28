@@ -26,8 +26,11 @@ struct DotJSONResourceBundleTests {
     ]
     let bundle = DotJSONResourceBundle.bundle
     for name in names {
-      let url = bundle.url(forResource: name, withExtension: "svg", subdirectory: "Codicons")
+      let url = CodiconImage.resourceURL(named: name, bundle: bundle)
       #expect(url != nil, "missing Codicons/\(name).svg")
+      if let url {
+        #expect(url.path.contains("Codicons"), "expected Codicons subdirectory for \(name).svg")
+      }
       if let url {
         let data = try? Data(contentsOf: url)
         #expect(data != nil && !(data?.isEmpty ?? true), "empty \(name).svg")
