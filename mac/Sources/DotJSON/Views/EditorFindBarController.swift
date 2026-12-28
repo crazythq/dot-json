@@ -46,27 +46,20 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         self.textView = textView
         container.isHidden = true
         container.wantsLayer = true
-        container.layer?.backgroundColor = EditorFindBarMetrics.widgetBackground.cgColor
-        container.layer?.borderColor = EditorFindBarMetrics.widgetBorder.cgColor
-        container.layer?.borderWidth = 1
-        container.layer?.cornerRadius = 4
+        container.layer?.backgroundColor = NSColor.clear.cgColor
+        container.layer?.borderWidth = 0
         container.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(container)
 
         heightConstraint = container.heightAnchor.constraint(equalToConstant: 0)
-        widthConstraint = container.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.widgetWidth)
-        let barTop = container.topAnchor.constraint(equalTo: host.topAnchor, constant: 4)
-        let barTrailing = container.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -8)
-        let barWidthMax = container.widthAnchor.constraint(
-            lessThanOrEqualTo: host.widthAnchor,
-            constant: -16
-        )
-        let contentBelow = editorContentTop.constraint(equalTo: container.bottomAnchor, constant: 4)
+        widthConstraint = container.widthAnchor.constraint(equalTo: host.widthAnchor, constant: -16)
+        let barTop = container.topAnchor.constraint(equalTo: host.topAnchor, constant: 2)
+        let barLeading = container.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 8)
+        let contentBelow = editorContentTop.constraint(equalTo: container.bottomAnchor, constant: 2)
         contentBelow.priority = .required
         NSLayoutConstraint.activate([
             barTop,
-            barTrailing,
-            barWidthMax,
+            barLeading,
             widthConstraint!,
             heightConstraint!,
             contentBelow,
@@ -104,7 +97,11 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             heightConstraint?.constant = 0
             return
         }
-        heightConstraint?.constant = replaceExpanded ? 60 : 34
+        let rows = replaceExpanded ? 2.0 : 1.0
+        let gap = replaceExpanded ? EditorFindBarMetrics.rowSpacing : 0
+        heightConstraint?.constant = EditorFindBarMetrics.chromePaddingV * 2
+            + EditorFindBarMetrics.rowHeight * rows
+            + gap
     }
 
     func toggle() {
@@ -132,7 +129,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         resultLabel.isEditable = false
         resultLabel.isBordered = false
         resultLabel.backgroundColor = .clear
-        resultLabel.alignment = .right
+        resultLabel.alignment = .center
         resultLabel.setContentHuggingPriority(.required, for: .horizontal)
 
         configureToolbarIcon(prevButton, codicon: "arrow-up", toolTip: "Previous Match (⇧↩)")
@@ -164,11 +161,12 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         )
         self.replaceCluster = replaceCluster
 
-        resultLabel.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.countColumnWidth).isActive = true
+        resultLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: EditorFindBarMetrics.countColumnMinWidth)
+            .isActive = true
 
         let countSpacer = NSView()
         countSpacer.translatesAutoresizingMaskIntoConstraints = false
-        countSpacer.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.countColumnWidth).isActive = true
+        countSpacer.widthAnchor.constraint(equalTo: resultLabel.widthAnchor).isActive = true
 
         let findButtonStrip = NSStackView(views: [prevButton, nextButton, selectionButton, closeButton])
         findButtonStrip.orientation = .horizontal
@@ -179,7 +177,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
         let findRow = NSStackView(views: [findCluster, resultLabel, findButtonStrip])
         findRow.orientation = .horizontal
-        findRow.spacing = 4
+        findRow.spacing = 6
         findRow.alignment = .centerY
         findRow.distribution = .fill
         findRow.translatesAutoresizingMaskIntoConstraints = false
@@ -189,12 +187,13 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         replaceActions.orientation = .horizontal
         replaceActions.spacing = 1
         replaceActions.translatesAutoresizingMaskIntoConstraints = false
-        replaceActions.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.findToolbarStripWidth)
+        replaceActions.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.replaceToolbarStripWidth)
             .isActive = true
+        replaceActions.alignment = .centerY
 
         let replaceRow = NSStackView(views: [replaceCluster, countSpacer, replaceActions])
         replaceRow.orientation = .horizontal
-        replaceRow.spacing = 4
+        replaceRow.spacing = 6
         replaceRow.alignment = .centerY
         replaceRow.distribution = .fill
         replaceRow.translatesAutoresizingMaskIntoConstraints = false
@@ -204,7 +203,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
         let bodyColumn = NSStackView(views: [findRow, replaceRow])
         bodyColumn.orientation = .vertical
-        bodyColumn.spacing = 2
+        bodyColumn.spacing = EditorFindBarMetrics.rowSpacing
         bodyColumn.translatesAutoresizingMaskIntoConstraints = false
 
         let root = NSStackView(views: [toggleReplaceButton, bodyColumn])

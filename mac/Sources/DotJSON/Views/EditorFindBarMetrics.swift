@@ -1,12 +1,15 @@
 import AppKit
 
 enum EditorFindBarMetrics {
-    static let rowHeight: CGFloat = 26
-    static let widgetWidth: CGFloat = 418
+    static let rowHeight: CGFloat = 28
     static let chevronWidth: CGFloat = 16
-    /// 查找行四个图标钮的总宽（与间距），替换行动作区与之对齐。
-    static let findToolbarStripWidth: CGFloat = 4 * 22 + 3
-    static let countColumnWidth: CGFloat = 52
+    static let iconButtonSize: CGFloat = 22
+    static let findToolbarStripWidth: CGFloat = 4 * iconButtonSize + 3
+    static let replaceToolbarStripWidth: CGFloat = 2 * iconButtonSize + 1
+    static let countColumnMinWidth: CGFloat = 44
+    static let rowSpacing: CGFloat = 4
+    static let chromePaddingV: CGFloat = 6
+    static let chromePaddingH: CGFloat = 0
     static let widgetBackground = NSColor(hex: "#252526")
     static let widgetBorder = NSColor(hex: "#454545")
     static let fieldBackground = NSColor(hex: "#3c3c3c")
@@ -25,7 +28,7 @@ final class EditorFindBarFieldCluster: NSView {
         self.textField = textField
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 2
+        layer?.cornerRadius = 6
         layer?.borderWidth = 1
         layer?.borderColor = EditorFindBarMetrics.fieldBorder.cgColor
         layer?.backgroundColor = EditorFindBarMetrics.fieldBackground.cgColor

@@ -21,6 +21,9 @@ need(css.includes(".editor-workspace"), "editor workspace below find bar");
 const barRule = css.match(/\.editor-find-bar\s*\{[^}]*\}/);
 need(barRule && !barRule[0].includes("position: absolute"), "find bar rule not absolutely positioned");
 need(barRule && barRule[0].includes("position: relative"), "find bar in normal flow");
+need(barRule[0].includes("width: 100%"), "find bar full width grok layout");
+need(!barRule[0].includes("418px"), "find bar not fixed 418px card");
+need(css.includes(".find-toolbar-replace") && css.includes("width: 45px"), "replace actions compact strip");
 
 if (failed) process.exit(1);
 console.log("\nall passed");
