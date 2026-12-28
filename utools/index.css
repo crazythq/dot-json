@@ -380,8 +380,9 @@ body {
 .editor-find-slot {
   flex: 0 0 auto;
   display: flex;
+  justify-content: flex-end;
   width: 100%;
-  padding: 2px 8px 0;
+  padding: 4px 12px 0;
   box-sizing: border-box;
   background: var(--bg);
 }
@@ -1111,12 +1112,15 @@ body {
 }
 .editor-find-bar {
   position: relative;
-  width: 100%;
+  width: min(418px, calc(100% - 24px));
+  max-width: 418px;
+  flex: 0 0 auto;
   box-sizing: border-box;
-  padding: 6px 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
+  padding: 4px 6px;
+  background: #252526;
+  border: 1px solid #454545;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
 }
 .editor-find-bar[hidden] {
   display: none !important;
@@ -1128,9 +1132,11 @@ body {
   align-items: start;
 }
 .editor-find-body {
+  width: 100%;
+  max-width: 402px;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(44px, auto) auto;
+  grid-template-columns: minmax(120px, 1fr) minmax(44px, auto) 91px;
   grid-template-rows: auto auto;
   column-gap: 6px;
   row-gap: 4px;
@@ -1171,7 +1177,7 @@ body {
   grid-column: 3;
   grid-row: 2;
   flex-shrink: 0;
-  width: 45px;
+  width: 91px;
   justify-content: flex-start;
 }
 .editor-find-bar.is-replace-open .find-expand {

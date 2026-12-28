@@ -2,6 +2,7 @@ import AppKit
 
 enum EditorFindBarMetrics {
     static let rowHeight: CGFloat = 28
+    static let widgetWidth: CGFloat = 418
     static let chevronWidth: CGFloat = 16
     static let iconButtonSize: CGFloat = 22
     static let findToolbarStripWidth: CGFloat = 4 * iconButtonSize + 3

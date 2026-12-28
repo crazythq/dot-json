@@ -17,13 +17,15 @@ need(/\.editor-find-bar\[hidden\][\s\S]*?display:\s*none\s*!important/.test(css)
 need(/\.editor-replace-row\[hidden\][\s\S]*?display:\s*none\s*!important/.test(css), "replace row hidden rule");
 need(css.includes(".find-field-cluster") && css.includes(".find-inline-toggles"), "vscode inline toggles");
 need(css.includes(".editor-find-slot"), "find bar in document flow slot");
+need(/\.editor-find-slot[\s\S]*?justify-content:\s*flex-end/.test(css), "compact widget aligned right");
 need(css.includes(".editor-workspace"), "editor workspace below find bar");
 const barRule = css.match(/\.editor-find-bar\s*\{[^}]*\}/);
-need(barRule && !barRule[0].includes("position: absolute"), "find bar rule not absolutely positioned");
+need(barRule && !barRule[0].includes("position: absolute"), "find bar not floating over editor");
 need(barRule && barRule[0].includes("position: relative"), "find bar in normal flow");
-need(barRule[0].includes("width: 100%"), "find bar full width grok layout");
-need(!barRule[0].includes("418px"), "find bar not fixed 418px card");
-need(css.includes(".find-toolbar-replace") && css.includes("width: 45px"), "replace actions compact strip");
+need(barRule[0].includes("418px"), "compact fixed max width card");
+need(barRule[0].includes("box-shadow"), "widget shadow");
+need(barRule[0].includes("border:") || barRule[0].includes("border: "), "widget border");
+need(!/\n\.editor-find-bar\s*\{[^}]*width:\s*100%/.test(css), "find bar not full-width strip");
 
 if (failed) process.exit(1);
 console.log("\nall passed");

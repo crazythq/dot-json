@@ -46,20 +46,31 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         self.textView = textView
         container.isHidden = true
         container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor.clear.cgColor
-        container.layer?.borderWidth = 0
+        container.layer?.backgroundColor = EditorFindBarMetrics.widgetBackground.cgColor
+        container.layer?.borderColor = EditorFindBarMetrics.widgetBorder.cgColor
+        container.layer?.borderWidth = 1
+        container.layer?.cornerRadius = 4
+        container.layer?.shadowColor = NSColor.black.cgColor
+        container.layer?.shadowOpacity = 0.28
+        container.layer?.shadowRadius = 6
+        container.layer?.shadowOffset = CGSize(width: 0, height: 2)
         container.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(container)
 
         heightConstraint = container.heightAnchor.constraint(equalToConstant: 0)
-        widthConstraint = container.widthAnchor.constraint(equalTo: host.widthAnchor, constant: -16)
-        let barTop = container.topAnchor.constraint(equalTo: host.topAnchor, constant: 2)
-        let barLeading = container.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 8)
-        let contentBelow = editorContentTop.constraint(equalTo: container.bottomAnchor, constant: 2)
+        widthConstraint = container.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.widgetWidth)
+        let barTop = container.topAnchor.constraint(equalTo: host.topAnchor, constant: 4)
+        let barTrailing = container.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -8)
+        let barWidthMax = container.widthAnchor.constraint(
+            lessThanOrEqualTo: host.widthAnchor,
+            constant: -16
+        )
+        let contentBelow = editorContentTop.constraint(equalTo: container.bottomAnchor, constant: 4)
         contentBelow.priority = .required
         NSLayoutConstraint.activate([
             barTop,
-            barLeading,
+            barTrailing,
+            barWidthMax,
             widthConstraint!,
             heightConstraint!,
             contentBelow,
@@ -187,9 +198,9 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         replaceActions.orientation = .horizontal
         replaceActions.spacing = 1
         replaceActions.translatesAutoresizingMaskIntoConstraints = false
-        replaceActions.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.replaceToolbarStripWidth)
+        replaceActions.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.findToolbarStripWidth)
             .isActive = true
-        replaceActions.alignment = .centerY
+        replaceActions.distribution = .gravityLeading
 
         let replaceRow = NSStackView(views: [replaceCluster, countSpacer, replaceActions])
         replaceRow.orientation = .horizontal
