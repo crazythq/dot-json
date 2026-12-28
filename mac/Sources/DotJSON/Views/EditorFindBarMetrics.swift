@@ -2,7 +2,8 @@ import AppKit
 
 enum EditorFindBarMetrics {
     static let rowHeight: CGFloat = 28
-    static let widgetWidth: CGFloat = 418
+    /// 418 内容区 + 固定 76px 计数列相对「空计数约 44px」时损失的输入列宽（32px）。
+    static let widgetWidth: CGFloat = 450
     static let chevronWidth: CGFloat = 16
     static let iconButtonSize: CGFloat = 22
     static let findToolbarStripWidth: CGFloat = 4 * iconButtonSize + 3

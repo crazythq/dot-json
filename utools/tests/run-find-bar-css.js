@@ -27,7 +27,7 @@ need(css.includes(".editor-workspace"), "editor workspace below find bar");
 const barRule = css.match(/\.editor-find-bar\s*\{[^}]*\}/);
 need(barRule && !barRule[0].includes("position: absolute"), "find bar not floating over editor");
 need(barRule && barRule[0].includes("position: relative"), "find bar in normal flow");
-need(barRule[0].includes("418px"), "compact fixed max width card");
+need(barRule[0].includes("450px"), "compact fixed max width card");
 need(barRule[0].includes("box-shadow"), "widget shadow");
 need(barRule[0].includes("border:") || barRule[0].includes("border: "), "widget border");
 need(!/\n\.editor-find-bar\s*\{[^}]*width:\s*100%/.test(css), "find bar not full-width strip");

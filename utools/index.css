@@ -1115,8 +1115,8 @@ body {
 }
 .editor-find-bar {
   position: relative;
-  width: min(418px, calc(100% - 24px));
-  max-width: 418px;
+  width: min(450px, calc(100% - 24px));
+  max-width: 450px;
   flex: 0 0 auto;
   box-sizing: border-box;
   padding: 4px 6px;
@@ -1136,7 +1136,7 @@ body {
 }
 .editor-find-body {
   width: 100%;
-  max-width: 402px;
+  max-width: 438px;
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(120px, 1fr) 76px 91px;
