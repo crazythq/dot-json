@@ -7,7 +7,8 @@ enum EditorFindBarMetrics {
     static let iconButtonSize: CGFloat = 22
     static let findToolbarStripWidth: CGFloat = 4 * iconButtonSize + 3
     static let replaceToolbarStripWidth: CGFloat = 2 * iconButtonSize + 1
-    static let countColumnMinWidth: CGFloat = 44
+    /// 固定计数列宽，容纳 “No results”；两行共用，保证输入框列对齐。
+    static let countColumnWidth: CGFloat = 76
     static let rowSpacing: CGFloat = 4
     static let chromePaddingV: CGFloat = 6
     static let chromePaddingH: CGFloat = 0

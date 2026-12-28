@@ -184,8 +184,9 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         )
         self.replaceCluster = replaceCluster
 
-        resultLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: EditorFindBarMetrics.countColumnMinWidth)
-            .isActive = true
+        resultLabel.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.countColumnWidth).isActive = true
+        resultLabel.setContentHuggingPriority(.required, for: .horizontal)
+        resultLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let findButtonStrip = NSStackView(views: [prevButton, nextButton, selectionButton, closeButton])
         findButtonStrip.orientation = .horizontal
@@ -209,12 +210,23 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         replaceActions.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.replaceToolbarStripWidth)
             .isActive = true
 
+        let replaceCountColumn = NSView()
+        replaceCountColumn.translatesAutoresizingMaskIntoConstraints = false
+        replaceCountColumn.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.countColumnWidth)
+            .isActive = true
+        replaceCountColumn.addSubview(replaceActions)
+        NSLayoutConstraint.activate([
+            replaceActions.leadingAnchor.constraint(equalTo: replaceCountColumn.leadingAnchor),
+            replaceActions.centerYAnchor.constraint(equalTo: replaceCountColumn.centerYAnchor),
+            replaceCountColumn.heightAnchor.constraint(equalToConstant: EditorFindBarMetrics.rowHeight),
+        ])
+
         let replaceTrailSpacer = NSView()
         replaceTrailSpacer.translatesAutoresizingMaskIntoConstraints = false
         replaceTrailSpacer.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.findToolbarStripWidth)
             .isActive = true
 
-        let replaceRow = NSStackView(views: [replaceCluster, replaceActions, replaceTrailSpacer])
+        let replaceRow = NSStackView(views: [replaceCluster, replaceCountColumn, replaceTrailSpacer])
         replaceRow.orientation = .horizontal
         replaceRow.spacing = 6
         replaceRow.alignment = .centerY
@@ -226,6 +238,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
         let bodyColumn = NSStackView(views: [findRow, replaceRow])
         bodyColumn.orientation = .vertical
+        bodyColumn.alignment = .leading
         bodyColumn.spacing = EditorFindBarMetrics.rowSpacing
         bodyColumn.translatesAutoresizingMaskIntoConstraints = false
 
@@ -243,6 +256,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             toggleReplaceButton.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.chevronWidth),
             findCluster.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
             replaceCluster.widthAnchor.constraint(equalTo: findCluster.widthAnchor),
+            replaceRow.widthAnchor.constraint(equalTo: findRow.widthAnchor),
         ])
 
         refreshToggleChrome()

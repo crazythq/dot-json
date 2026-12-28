@@ -1139,7 +1139,7 @@ body {
   max-width: 402px;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(44px, auto) 91px;
+  grid-template-columns: minmax(120px, 1fr) 76px 91px;
   grid-template-rows: auto auto;
   column-gap: 6px;
   row-gap: 4px;
@@ -1152,6 +1152,10 @@ body {
 .editor-find-body > .find-count {
   grid-column: 2;
   grid-row: 1;
+  width: 76px;
+  min-width: 76px;
+  max-width: 76px;
+  box-sizing: border-box;
 }
 .find-toolbar-find {
   grid-column: 3;

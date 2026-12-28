@@ -19,6 +19,7 @@ need(
   "replace row hidden when collapsed"
 );
 need(css.includes(".find-toolbar-replace.editor-replace-cell") && css.includes("grid-column: 2"), "replace buttons in count column");
+need(css.includes("grid-template-columns") && css.includes("76px"), "fixed count column width for row alignment");
 need(css.includes(".find-field-cluster") && css.includes(".find-inline-toggles"), "vscode inline toggles");
 need(css.includes(".editor-find-slot"), "find bar in document flow slot");
 need(/\.editor-find-slot[\s\S]*?justify-content:\s*flex-end/.test(css), "compact widget aligned right");
