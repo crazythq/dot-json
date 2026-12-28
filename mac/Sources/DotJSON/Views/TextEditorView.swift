@@ -288,19 +288,33 @@ struct TextEditorView: NSViewRepresentable {
         textView.isIncrementalSearchingEnabled = false
         let rulerView = LineNumberRulerView(scrollView: scrollView)
         rulerView.clientView = textView
+        let findBand = NSLayoutGuide()
+        containerView.addLayoutGuide(findBand)
+        let findBandHeight = findBand.heightAnchor.constraint(equalToConstant: 0)
+
         containerView.addSubview(rulerView)
         containerView.addSubview(scrollView)
         let findBar = EditorFindBarController()
-        findBar.install(in: containerView, textView: textView, editorContentTop: scrollView.topAnchor)
+        findBar.install(
+            in: containerView,
+            findBand: findBand,
+            findBandHeight: findBandHeight,
+            textView: textView
+        )
         textView.findBarController = findBar
         context.coordinator.findBarController = findBar
         NSLayoutConstraint.activate([
+            findBand.topAnchor.constraint(equalTo: containerView.topAnchor),
+            findBand.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            findBand.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            findBandHeight,
             rulerView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
             rulerView.topAnchor.constraint(equalTo: scrollView.topAnchor),
             rulerView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
             rulerView.widthAnchor.constraint(equalToConstant: LineNumberRulerView.width),
             scrollView.leadingAnchor.constraint(equalTo: rulerView.trailingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            scrollView.topAnchor.constraint(equalTo: findBand.bottomAnchor),
             scrollView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
         ])
         context.coordinator.textView = textView

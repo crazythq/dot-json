@@ -220,7 +220,8 @@ struct TextEditorViewTests {
         #expect(source.contains("EditorFindBarController"))
         #expect(!source.contains("NSTextFinder.Action.showFindInterface.rawValue"))
         #expect(source.contains("usesFindBar = false"))
-        #expect(source.contains("editorContentTop: scrollView.topAnchor"))
+        #expect(source.contains("findBand: findBand"))
+        #expect(source.contains("scrollView.topAnchor.constraint(equalTo: findBand.bottomAnchor)"))
         #expect(source.contains("findBarController?.refreshMatches"))
     }
 

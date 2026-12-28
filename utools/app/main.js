@@ -92,12 +92,17 @@
   function editorSearchCountEl() {
     return document.getElementById("find-count") || els.editorSearchCount;
   }
+  function afterFindBarLayoutChange() {
+    updateEditorLineNumbers();
+    syncEditorHighlightScroll();
+  }
   function showEditorFindBar() {
     const bar = document.getElementById("editor-find-bar");
     if (bar) {
       bar.hidden = false;
       syncFindBarReplaceChrome();
     }
+    requestAnimationFrame(afterFindBarLayoutChange);
   }
   function syncFindBarReplaceChrome() {
     const bar = document.getElementById("editor-find-bar");
@@ -110,6 +115,7 @@
         ? "assets/codicons/chevron-down.svg"
         : "assets/codicons/chevron-right.svg";
     }
+    requestAnimationFrame(afterFindBarLayoutChange);
   }
 
   function hideEditorFindBar() {
@@ -124,6 +130,7 @@
     const selBtn = document.getElementById("find-selection");
     if (selBtn) selBtn.classList.remove("is-on");
     if (els.editor) els.editor.focus();
+    requestAnimationFrame(afterFindBarLayoutChange);
   }
 
 

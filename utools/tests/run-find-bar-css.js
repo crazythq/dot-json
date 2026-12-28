@@ -26,6 +26,7 @@ need(barRule[0].includes("418px"), "compact fixed max width card");
 need(barRule[0].includes("box-shadow"), "widget shadow");
 need(barRule[0].includes("border:") || barRule[0].includes("border: "), "widget border");
 need(!/\n\.editor-find-bar\s*\{[^}]*width:\s*100%/.test(css), "find bar not full-width strip");
+need(/\.editor-workspace[\s\S]*?flex:\s*1/.test(css), "editor fills space below find slot");
 
 if (failed) process.exit(1);
 console.log("\nall passed");

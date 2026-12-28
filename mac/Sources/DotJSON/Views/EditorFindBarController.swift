@@ -1,6 +1,6 @@
 import AppKit
 
-/// VS Code-style find/replace bar floating above the editor (v1.1.8).
+/// VS Code-style find/replace bar docked above the editor (v1.1.8).
 @MainActor
 final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     weak var textView: JSONTextView?
@@ -35,15 +35,20 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     private var replaceCluster: EditorFindBarFieldCluster?
     private var heightConstraint: NSLayoutConstraint?
     private var widthConstraint: NSLayoutConstraint?
+    private weak var findBandHeightConstraint: NSLayoutConstraint?
+    private static let bandTopInset: CGFloat = 4
+    private static let bandBottomGap: CGFloat = 4
 
-    /// 将查找条固定在宿主顶部（不浮动遮挡编辑区）；`editorContentTop` 贴在查找条下方。
+    /// 查找条在 `findBand` 内靠右；`findBandHeight` 为编辑区上方预留高度（关闭时为 0）。
     func install(
         in host: NSView,
-        textView: JSONTextView,
-        editorContentTop: NSLayoutYAxisAnchor
+        findBand: NSLayoutGuide,
+        findBandHeight: NSLayoutConstraint,
+        textView: JSONTextView
     ) {
         self.hostView = host
         self.textView = textView
+        findBandHeightConstraint = findBandHeight
         container.isHidden = true
         container.wantsLayer = true
         container.layer?.backgroundColor = EditorFindBarMetrics.widgetBackground.cgColor
@@ -59,30 +64,28 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
         heightConstraint = container.heightAnchor.constraint(equalToConstant: 0)
         widthConstraint = container.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.widgetWidth)
-        let barTop = container.topAnchor.constraint(equalTo: host.topAnchor, constant: 4)
-        let barTrailing = container.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -8)
+        let barTop = container.topAnchor.constraint(equalTo: findBand.topAnchor, constant: Self.bandTopInset)
+        let barTrailing = container.trailingAnchor.constraint(equalTo: findBand.trailingAnchor, constant: -8)
         let barWidthMax = container.widthAnchor.constraint(
-            lessThanOrEqualTo: host.widthAnchor,
+            lessThanOrEqualTo: findBand.widthAnchor,
             constant: -16
         )
-        let contentBelow = editorContentTop.constraint(equalTo: container.bottomAnchor, constant: 4)
-        contentBelow.priority = .required
         NSLayoutConstraint.activate([
             barTop,
             barTrailing,
             barWidthMax,
             widthConstraint!,
             heightConstraint!,
-            contentBelow,
         ])
 
         buildUI()
+        syncFindBandHeight()
     }
 
     func show() {
         isVisible = true
         container.isHidden = false
-        updateContainerHeight()
+        syncFindBandHeight()
         refreshMatches(selectFirst: matches.isEmpty)
         hostView?.window?.makeFirstResponder(findField)
         findBarFocusChanged()
@@ -90,29 +93,38 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
     func hide() {
         isVisible = false
-        container.isHidden = true
-        heightConstraint?.constant = 0
         if replaceExpanded {
             replaceExpanded = false
             replaceRow?.isHidden = true
             updateExpandButtonSymbol()
         }
+        syncFindBandHeight()
         clearHighlights()
         if let textView {
             hostView?.window?.makeFirstResponder(textView)
         }
     }
 
-    private func updateContainerHeight() {
-        guard isVisible else {
-            heightConstraint?.constant = 0
-            return
-        }
+    private func widgetHeight() -> CGFloat {
         let rows = replaceExpanded ? 2.0 : 1.0
         let gap = replaceExpanded ? EditorFindBarMetrics.rowSpacing : 0
-        heightConstraint?.constant = EditorFindBarMetrics.chromePaddingV * 2
+        return EditorFindBarMetrics.chromePaddingV * 2
             + EditorFindBarMetrics.rowHeight * rows
             + gap
+    }
+
+    private func syncFindBandHeight() {
+        if isVisible {
+            let widgetH = widgetHeight()
+            heightConstraint?.constant = widgetH
+            container.isHidden = false
+            findBandHeightConstraint?.constant = Self.bandTopInset + widgetH + Self.bandBottomGap
+        } else {
+            heightConstraint?.constant = 0
+            container.isHidden = true
+            findBandHeightConstraint?.constant = 0
+        }
+        hostView?.layoutSubtreeIfNeeded()
     }
 
     func toggle() {
@@ -348,8 +360,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         replaceExpanded.toggle()
         replaceRow?.isHidden = !replaceExpanded
         updateExpandButtonSymbol()
-        updateContainerHeight()
-        container.layoutSubtreeIfNeeded()
+        syncFindBandHeight()
     }
 
     @objc private func toggleMatchCase() {
