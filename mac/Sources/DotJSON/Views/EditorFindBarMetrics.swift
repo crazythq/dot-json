@@ -4,6 +4,9 @@ enum EditorFindBarMetrics {
     static let rowHeight: CGFloat = 26
     static let widgetWidth: CGFloat = 418
     static let chevronWidth: CGFloat = 16
+    /// 查找行四个图标钮的总宽（与间距），替换行动作区与之对齐。
+    static let findToolbarStripWidth: CGFloat = 4 * 22 + 3
+    static let countColumnWidth: CGFloat = 52
     static let widgetBackground = NSColor(hex: "#252526")
     static let widgetBorder = NSColor(hex: "#454545")
     static let fieldBackground = NSColor(hex: "#3c3c3c")

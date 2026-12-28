@@ -220,7 +220,8 @@ struct TextEditorViewTests {
         #expect(source.contains("EditorFindBarController"))
         #expect(!source.contains("NSTextFinder.Action.showFindInterface.rawValue"))
         #expect(source.contains("usesFindBar = false"))
-        #expect(source.contains("positionedAbove: scrollView"))
+        #expect(source.contains("editorContentTop: scrollView.topAnchor"))
+        #expect(source.contains("findBarController?.refreshMatches"))
     }
 
     @Test func programmaticTextKeepsDarkThemeForegroundColor() throws {

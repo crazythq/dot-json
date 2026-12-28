@@ -291,17 +291,16 @@ struct TextEditorView: NSViewRepresentable {
         containerView.addSubview(rulerView)
         containerView.addSubview(scrollView)
         let findBar = EditorFindBarController()
-        findBar.install(in: containerView, textView: textView, positionedAbove: scrollView)
+        findBar.install(in: containerView, textView: textView, editorContentTop: scrollView.topAnchor)
         textView.findBarController = findBar
         context.coordinator.findBarController = findBar
         NSLayoutConstraint.activate([
             rulerView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            rulerView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            rulerView.topAnchor.constraint(equalTo: scrollView.topAnchor),
             rulerView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
             rulerView.widthAnchor.constraint(equalToConstant: LineNumberRulerView.width),
             scrollView.leadingAnchor.constraint(equalTo: rulerView.trailingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: containerView.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
         ])
         context.coordinator.textView = textView
@@ -420,6 +419,9 @@ struct TextEditorView: NSViewRepresentable {
                 textView.setPlainText(rawText)
                 textView.updateDocumentSize(in: scrollView)
                 lastDocumentLayoutViewportSize = scrollView.contentView.bounds.size
+                if findBarController?.isVisible == true {
+                    findBarController?.refreshMatches(selectFirst: false)
+                }
             } else {
                 textView.applyThemeAttributesToCurrentText()
                 updateDocumentSizeIfViewportChanged(textView, in: scrollView)

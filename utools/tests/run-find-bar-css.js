@@ -16,7 +16,11 @@ function need(cond, name) {
 need(/\.editor-find-bar\[hidden\][\s\S]*?display:\s*none\s*!important/.test(css), "find bar hidden rule");
 need(/\.editor-replace-row\[hidden\][\s\S]*?display:\s*none\s*!important/.test(css), "replace row hidden rule");
 need(css.includes(".find-field-cluster") && css.includes(".find-inline-toggles"), "vscode inline toggles");
-need(css.includes(".editor-find-bar") && css.includes("right: 12px") && css.includes("left: auto"), "top-right widget");
+need(css.includes(".editor-find-slot"), "find bar in document flow slot");
+need(css.includes(".editor-workspace"), "editor workspace below find bar");
+const barRule = css.match(/\.editor-find-bar\s*\{[^}]*\}/);
+need(barRule && !barRule[0].includes("position: absolute"), "find bar rule not absolutely positioned");
+need(barRule && barRule[0].includes("position: relative"), "find bar in normal flow");
 
 if (failed) process.exit(1);
 console.log("\nall passed");

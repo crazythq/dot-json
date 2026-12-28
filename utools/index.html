@@ -76,11 +76,11 @@
           </div>
         </div>
         <div class="editor-shell">
-          <div id="editor-find-bar" class="editor-find-bar" hidden>
-            <div class="editor-find-grid">
-              <button type="button" id="find-toggle-replace" class="find-expand" aria-label="展开替换"><img class="find-codicon find-expand-codicon" src="assets/codicons/chevron-right.svg" width="16" height="16" alt="" /></button>
-              <div class="editor-find-body">
-                <div class="editor-find-row">
+          <div class="editor-find-slot">
+            <div id="editor-find-bar" class="editor-find-bar" hidden>
+              <div class="editor-find-grid">
+                <button type="button" id="find-toggle-replace" class="find-expand" aria-label="展开替换"><img class="find-codicon find-expand-codicon" src="assets/codicons/chevron-right.svg" width="16" height="16" alt="" /></button>
+                <div class="editor-find-body">
                   <div class="find-field-cluster">
                     <input id="find-input" type="text" placeholder="Find (↑↓ for history)" autocomplete="off" spellcheck="false" />
                     <div class="find-inline-toggles" aria-hidden="false">
@@ -90,29 +90,30 @@
                     </div>
                   </div>
                   <span id="find-count" class="find-count"></span>
-                  <div class="find-toolbar-actions">
+                  <div class="find-toolbar-actions find-toolbar-find">
                     <button type="button" id="find-prev" class="find-icon-btn" title="上一个 (⇧↩)"><img class="find-codicon" src="assets/codicons/arrow-up.svg" width="16" height="16" alt="" /></button>
                     <button type="button" id="find-next" class="find-icon-btn" title="下一个 (↩)"><img class="find-codicon" src="assets/codicons/arrow-down.svg" width="16" height="16" alt="" /></button>
                     <button type="button" id="find-selection" class="find-icon-btn find-inline-toggle" title="在选定内容中查找"><img class="find-codicon" src="assets/codicons/list-selection.svg" width="16" height="16" alt="" /></button>
                     <button type="button" id="find-close" class="find-icon-btn" title="关闭 (Esc)"><img class="find-codicon" src="assets/codicons/close.svg" width="16" height="16" alt="" /></button>
                   </div>
-                </div>
-                <div class="editor-replace-row" id="editor-replace-row" hidden>
-                  <div class="replace-field-cluster">
-                    <input id="replace-input" type="text" placeholder="Replace" autocomplete="off" spellcheck="false" />
-                    <div class="find-inline-toggles">
-                      <button type="button" id="find-preserve" class="find-inline-toggle" title="保留大小写 (⌥⌘P)">AB</button>
+                  <div class="editor-replace-row" id="editor-replace-row" hidden>
+                    <div class="replace-field-cluster">
+                      <input id="replace-input" type="text" placeholder="Replace" autocomplete="off" spellcheck="false" />
+                      <div class="find-inline-toggles">
+                        <button type="button" id="find-preserve" class="find-inline-toggle" title="保留大小写 (⌥⌘P)">AB</button>
+                      </div>
                     </div>
-                  </div>
-                  <span class="find-count find-count-spacer" aria-hidden="true"></span>
-                  <div class="find-toolbar-actions">
-                    <button type="button" id="find-replace-one" class="find-icon-btn" title="替换 (↩)"><img class="find-codicon" src="assets/codicons/replace.svg" width="16" height="16" alt="" /></button>
-                    <button type="button" id="find-replace-all" class="find-icon-btn" title="全部替换 (⌘↩)"><img class="find-codicon" src="assets/codicons/replace-all.svg" width="16" height="16" alt="" /></button>
+                    <span class="find-count find-count-spacer" aria-hidden="true"></span>
+                    <div class="find-toolbar-actions find-toolbar-replace">
+                      <button type="button" id="find-replace-one" class="find-icon-btn" title="替换 (↩)"><img class="find-codicon" src="assets/codicons/replace.svg" width="16" height="16" alt="" /></button>
+                      <button type="button" id="find-replace-all" class="find-icon-btn" title="全部替换 (⌘↩)"><img class="find-codicon" src="assets/codicons/replace-all.svg" width="16" height="16" alt="" /></button>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
+          <div class="editor-workspace">
           <div id="editor-gutter" class="editor-gutter" aria-hidden="true"></div>
           <div class="editor-main">
             <pre id="editor-highlight" class="editor-highlight" aria-hidden="true"></pre>
@@ -123,6 +124,7 @@
               autocapitalize="off"
               placeholder='粘贴或输入 JSON，例如 {"hello": "world"}'
             ></textarea>
+          </div>
           </div>
         </div>
       </section>
