@@ -9,43 +9,47 @@
 <body>
   <div id="app">
     <header class="toolbar" role="toolbar">
-      <div class="toolbar-group">
-        <label class="indent-label" title="缩进">
-          缩进
-          <select id="indent-select" aria-label="缩进">
-            <option value="twoSpaces">2 spaces</option>
-            <option value="fourSpaces" selected>4 spaces</option>
-            <option value="tab">Tab</option>
-          </select>
-        </label>
-        <button type="button" id="btn-format" title="格式化 JSON（无效时会尝试修复）">格式化</button>
-        <button type="button" id="btn-minify" title="压缩 JSON">压缩</button>
-        <div class="convert-dropdown" id="convert-dropdown">
-          <button type="button" id="btn-convert" title="转换" aria-haspopup="true" aria-expanded="false">转换</button>
-          <ul id="convert-menu" class="convert-menu" hidden>
-            <li data-convert="json">转 JSON</li>
-            <li data-convert="python">转 Python</li>
-            <li data-convert="xml">转 XML</li>
-            <li data-convert="yaml">转 YAML</li>
-            <li data-convert="toml">转 TOML</li>
-          </ul>
+      <div class="toolbar-row toolbar-row-edit">
+        <div class="toolbar-group">
+          <label class="indent-label" title="缩进">
+            缩进
+            <select id="indent-select" aria-label="缩进">
+              <option value="twoSpaces">2 spaces</option>
+              <option value="fourSpaces" selected>4 spaces</option>
+              <option value="tab">Tab</option>
+            </select>
+          </label>
+          <button type="button" id="btn-format" title="格式化 JSON（无效时会尝试修复）">格式化</button>
+          <button type="button" id="btn-minify" title="压缩 JSON">压缩</button>
+          <div class="convert-dropdown" id="convert-dropdown">
+            <button type="button" id="btn-convert" title="转换" aria-haspopup="true" aria-expanded="false">转换</button>
+            <ul id="convert-menu" class="convert-menu" hidden>
+              <li data-convert="json">转 JSON</li>
+              <li data-convert="python">转 Python</li>
+              <li data-convert="xml">转 XML</li>
+              <li data-convert="yaml">转 YAML</li>
+              <li data-convert="toml">转 TOML</li>
+            </ul>
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" id="btn-clear" title="清空">清空</button>
+          <button type="button" id="btn-paste" title="从剪贴板粘贴并尝试格式化">粘贴</button>
+          <button type="button" id="btn-copy" title="复制全文">复制</button>
+          <button type="button" id="btn-diff" title="JSON 对比">对比</button>
         </div>
       </div>
-      <div class="toolbar-group">
-        <button type="button" id="btn-clear" title="清空">清空</button>
-        <button type="button" id="btn-paste" title="从剪贴板粘贴并尝试格式化">粘贴</button>
-        <button type="button" id="btn-copy" title="复制全文">复制</button>
-        <button type="button" id="btn-diff" title="JSON 对比">对比</button>
+      <div class="toolbar-row toolbar-row-files">
+        <div class="toolbar-group">
+          <button type="button" id="btn-open" title="打开文件">打开</button>
+          <button type="button" id="btn-recent" title="最近文件">最近</button>
+          <button type="button" id="btn-save" title="保存">保存</button>
+          <button type="button" id="btn-save-as" title="另存为">另存为</button>
+          <button type="button" id="btn-export" title="导出到文件">导出</button>
+          <button type="button" id="btn-settings" title="设置">设置</button>
+        </div>
+        <div class="status" id="status" aria-live="polite">就绪</div>
       </div>
-      <div class="toolbar-group">
-        <button type="button" id="btn-open" title="打开文件">打开</button>
-        <button type="button" id="btn-recent" title="最近文件">最近</button>
-        <button type="button" id="btn-save" title="保存">保存</button>
-        <button type="button" id="btn-save-as" title="另存为">另存为</button>
-        <button type="button" id="btn-export" title="导出到文件">导出</button>
-        <button type="button" id="btn-settings" title="设置">设置</button>
-      </div>
-      <div class="status" id="status" aria-live="polite">就绪</div>
     </header>
 
     <div id="tab-bar" class="tab-bar" role="tablist" aria-label="文档标签">

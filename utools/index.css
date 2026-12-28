@@ -42,12 +42,25 @@ body {
 
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   padding: 8px 10px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
+}
+
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.toolbar-row-files .status {
+  margin-left: auto;
 }
 
 .toolbar-group {
@@ -87,7 +100,6 @@ body {
 }
 
 .status {
-  margin-left: auto;
   color: var(--muted);
   font-size: 12px;
   max-width: 42%;
