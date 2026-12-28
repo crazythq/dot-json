@@ -102,7 +102,13 @@
   function syncFindBarReplaceChrome() {
     const bar = document.getElementById("editor-find-bar");
     const row = document.getElementById("editor-replace-row");
-    if (bar && row) bar.classList.toggle("is-replace-open", !row.hidden);
+    const expanded = !!(row && !row.hidden);
+    if (bar) bar.classList.toggle("is-replace-open", expanded);
+    const expandIcon = document.querySelector(".find-expand-codicon");
+    if (expandIcon) {
+      expandIcon.classList.toggle("codicon-chevron-right", !expanded);
+      expandIcon.classList.toggle("codicon-chevron-down", expanded);
+    }
   }
 
   function hideEditorFindBar() {

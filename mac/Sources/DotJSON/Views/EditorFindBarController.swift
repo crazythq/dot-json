@@ -107,21 +107,21 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         resultLabel.alignment = .right
         resultLabel.setContentHuggingPriority(.required, for: .horizontal)
 
-        configureToolbarIcon(prevButton, symbol: "chevron.up", toolTip: "Previous Match (⇧↩)")
+        configureToolbarIcon(prevButton, codicon: "arrow-up", toolTip: "Previous Match (⇧↩)")
         prevButton.action = #selector(goPrev)
-        configureToolbarIcon(nextButton, symbol: "chevron.down", toolTip: "Next Match (↩)")
+        configureToolbarIcon(nextButton, codicon: "arrow-down", toolTip: "Next Match (↩)")
         nextButton.action = #selector(goNext)
-        configureToolbarIcon(selectionButton, symbol: "text.line.magnify", toolTip: "Find in Selection", toggle: true)
+        configureToolbarIcon(selectionButton, codicon: "list-selection", toolTip: "Find in Selection", toggle: true)
         selectionButton.action = #selector(toggleSelection)
-        configureToolbarIcon(closeButton, symbol: "xmark", toolTip: "Close (Esc)")
+        configureToolbarIcon(closeButton, codicon: "close", toolTip: "Close (Esc)")
         closeButton.action = #selector(hideAction)
 
         replaceField.placeholderString = "Replace"
         configureInlineToggle(preserveCaseButton, title: "AB", toolTip: "Preserve Case (⌥⌘P)")
         preserveCaseButton.action = #selector(togglePreserveCase)
-        configureToolbarIcon(replaceOneButton, symbol: "arrow.turn.down.right", toolTip: "Replace (↩)")
+        configureToolbarIcon(replaceOneButton, codicon: "replace", toolTip: "Replace (↩)")
         replaceOneButton.action = #selector(replaceOne)
-        configureToolbarIcon(replaceAllButton, symbol: "rectangle.stack.badge.plus", toolTip: "Replace All (⌘↩)")
+        configureToolbarIcon(replaceAllButton, codicon: "replace-all", toolTip: "Replace All (⌘↩)")
         replaceAllButton.action = #selector(replaceAll)
 
         let findCluster = EditorFindBarFieldCluster(
@@ -209,10 +209,8 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     }
 
     private func updateExpandButtonSymbol() {
-        let name = replaceExpanded ? "chevron.down" : "chevron.right"
-        let config = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
-        toggleReplaceButton.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(config)
+        let name = replaceExpanded ? "chevron-down" : "chevron-right"
+        toggleReplaceButton.image = CodiconImage.image(named: name)
         toggleReplaceButton.imagePosition = .imageOnly
         toggleReplaceButton.contentTintColor = EditorFindBarMetrics.primaryText
     }
@@ -244,7 +242,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
     private func configureToolbarIcon(
         _ button: NSButton,
-        symbol: String,
+        codicon name: String,
         toolTip: String,
         toggle: Bool = false
     ) {
@@ -255,9 +253,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         button.target = self
         button.wantsLayer = true
         button.layer?.cornerRadius = 3
-        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)?
-            .withSymbolConfiguration(config)
+        button.image = CodiconImage.image(named: name)
         button.imagePosition = .imageOnly
         button.contentTintColor = EditorFindBarMetrics.primaryText
         button.setContentHuggingPriority(.required, for: .horizontal)

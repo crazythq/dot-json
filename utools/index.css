@@ -1075,11 +1075,58 @@ body {
 .editor-shell {
   position: relative;
 }
-.find-bar-sprite {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
+/* VS Code codicons (CC-BY-4.0) — see assets/codicons/LICENSE */
+.codicon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background-color: #cccccc;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+}
+.codicon-chevron-right {
+  mask-image: url(assets/codicons/chevron-right.svg);
+  -webkit-mask-image: url(assets/codicons/chevron-right.svg);
+}
+.codicon-chevron-down {
+  mask-image: url(assets/codicons/chevron-down.svg);
+  -webkit-mask-image: url(assets/codicons/chevron-down.svg);
+}
+.codicon-arrow-up {
+  mask-image: url(assets/codicons/arrow-up.svg);
+  -webkit-mask-image: url(assets/codicons/arrow-up.svg);
+}
+.codicon-arrow-down {
+  mask-image: url(assets/codicons/arrow-down.svg);
+  -webkit-mask-image: url(assets/codicons/arrow-down.svg);
+}
+.codicon-list-selection {
+  mask-image: url(assets/codicons/list-selection.svg);
+  -webkit-mask-image: url(assets/codicons/list-selection.svg);
+}
+.codicon-close {
+  mask-image: url(assets/codicons/close.svg);
+  -webkit-mask-image: url(assets/codicons/close.svg);
+}
+.codicon-replace {
+  mask-image: url(assets/codicons/replace.svg);
+  -webkit-mask-image: url(assets/codicons/replace.svg);
+}
+.codicon-replace-all {
+  mask-image: url(assets/codicons/replace-all.svg);
+  -webkit-mask-image: url(assets/codicons/replace-all.svg);
+}
+.find-icon-btn:hover .codicon,
+.find-expand:hover .codicon {
+  background-color: #ffffff;
+}
+.find-icon-btn.is-on .codicon {
+  background-color: #ffffff;
 }
 .editor-find-bar {
   position: absolute;
@@ -1131,18 +1178,8 @@ body {
 .find-expand:hover {
   color: #ffffff;
 }
-.find-expand-icon {
-  width: 0;
-  height: 0;
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
-  border-left: 5px solid currentColor;
-  margin-top: 7px;
-  transition: transform 0.1s ease;
-}
-.editor-find-bar.is-replace-open .find-expand-icon {
-  transform: rotate(90deg);
-  margin-top: 8px;
+.find-expand-codicon {
+  margin-top: 5px;
 }
 .editor-find-row,
 .editor-replace-row {
@@ -1263,10 +1300,6 @@ body {
   border-radius: 3px;
   cursor: pointer;
   flex-shrink: 0;
-}
-.find-icon-btn svg {
-  display: block;
-  opacity: 0.9;
 }
 .find-icon-btn:hover {
   background: rgba(255, 255, 255, 0.1);

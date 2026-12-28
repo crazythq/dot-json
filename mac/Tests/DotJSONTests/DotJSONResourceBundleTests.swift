@@ -13,6 +13,28 @@ struct DotJSONResourceBundleTests {
         #expect(localized != "toolbar.convert")
     }
 
+  @Test func findBarCodiconSvgsShipInResources() {
+    let names = [
+      "chevron-right",
+      "chevron-down",
+      "arrow-up",
+      "arrow-down",
+      "list-selection",
+      "replace",
+      "replace-all",
+      "close",
+    ]
+    let bundle = DotJSONResourceBundle.bundle
+    for name in names {
+      let url = bundle.url(forResource: name, withExtension: "svg", subdirectory: "Codicons")
+      #expect(url != nil, "missing Codicons/\(name).svg")
+      if let url {
+        let data = try? Data(contentsOf: url)
+        #expect(data != nil && !(data?.isEmpty ?? true), "empty \(name).svg")
+      }
+    }
+  }
+
     /// `mac/` 包根目录（本文件位于 `Tests/DotJSONTests/`）。
     private func macPackageRoot() -> URL {
         URL(fileURLWithPath: #filePath)
