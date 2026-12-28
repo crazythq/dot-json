@@ -55,6 +55,8 @@ const pkg = fs.readFileSync(
   "utf8"
 );
 ok(pkg.includes('.copy("Resources/Codicons")'), "Package.swift copies Codicons folder");
+ok(!pkg.includes("exclusions:"), "Package.swift avoids process exclusions API");
+ok(!pkg.includes('.process("Resources")'), "Package.swift does not process whole Resources tree");
 
 if (failed) process.exit(1);
 console.log("\nall passed");

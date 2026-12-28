@@ -13,6 +13,13 @@ struct DotJSONResourceBundleTests {
         #expect(localized != "toolbar.convert")
     }
 
+  @Test func packageManifestDoesNotUseProcessExclusions() throws {
+    let manifest = macPackageRoot().appendingPathComponent("Package.swift")
+    let source = try String(contentsOf: manifest, encoding: .utf8)
+    #expect(!source.contains("exclusions:"))
+    #expect(source.contains(".copy(\"Resources/Codicons\")"))
+  }
+
   @Test func findBarCodiconSvgsShipInResources() {
     let names = [
       "chevron-right",
