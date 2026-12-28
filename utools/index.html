@@ -96,19 +96,17 @@
                     <button type="button" id="find-selection" class="find-icon-btn find-inline-toggle" title="在选定内容中查找"><img class="find-codicon" src="assets/codicons/list-selection.svg" width="16" height="16" alt="" /></button>
                     <button type="button" id="find-close" class="find-icon-btn" title="关闭 (Esc)"><img class="find-codicon" src="assets/codicons/close.svg" width="16" height="16" alt="" /></button>
                   </div>
-                  <div class="editor-replace-row" id="editor-replace-row" hidden>
-                    <div class="replace-field-cluster">
-                      <input id="replace-input" type="text" placeholder="Replace" autocomplete="off" spellcheck="false" />
-                      <div class="find-inline-toggles">
-                        <button type="button" id="find-preserve" class="find-inline-toggle" title="保留大小写 (⌥⌘P)">AB</button>
-                      </div>
-                    </div>
-                    <span class="find-count find-count-spacer" aria-hidden="true"></span>
-                    <div class="find-toolbar-actions find-toolbar-replace">
-                      <button type="button" id="find-replace-one" class="find-icon-btn" title="替换 (↩)"><img class="find-codicon" src="assets/codicons/replace.svg" width="16" height="16" alt="" /></button>
-                      <button type="button" id="find-replace-all" class="find-icon-btn" title="全部替换 (⌘↩)"><img class="find-codicon" src="assets/codicons/replace-all.svg" width="16" height="16" alt="" /></button>
+                  <div class="replace-field-cluster editor-replace-cell">
+                    <input id="replace-input" type="text" placeholder="Replace" autocomplete="off" spellcheck="false" />
+                    <div class="find-inline-toggles">
+                      <button type="button" id="find-preserve" class="find-inline-toggle" title="保留大小写 (⌥⌘P)">AB</button>
                     </div>
                   </div>
+                  <div class="find-toolbar-actions find-toolbar-replace editor-replace-cell">
+                    <button type="button" id="find-replace-one" class="find-icon-btn" title="替换 (↩)"><img class="find-codicon" src="assets/codicons/replace.svg" width="16" height="16" alt="" /></button>
+                    <button type="button" id="find-replace-all" class="find-icon-btn" title="全部替换 (⌘↩)"><img class="find-codicon" src="assets/codicons/replace-all.svg" width="16" height="16" alt="" /></button>
+                  </div>
+                  <span class="find-toolbar-trail editor-replace-cell" aria-hidden="true"></span>
                 </div>
               </div>
             </div>

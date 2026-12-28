@@ -14,7 +14,11 @@ function need(cond, name) {
 }
 
 need(/\.editor-find-bar\[hidden\][\s\S]*?display:\s*none\s*!important/.test(css), "find bar hidden rule");
-need(/\.editor-replace-row\[hidden\][\s\S]*?display:\s*none\s*!important/.test(css), "replace row hidden rule");
+need(
+  /\.editor-find-bar:not\(\.is-replace-open\)[\s\S]*?\.editor-replace-cell[\s\S]*?display:\s*none\s*!important/.test(css),
+  "replace row hidden when collapsed"
+);
+need(css.includes(".find-toolbar-replace.editor-replace-cell") && css.includes("grid-column: 2"), "replace buttons in count column");
 need(css.includes(".find-field-cluster") && css.includes(".find-inline-toggles"), "vscode inline toggles");
 need(css.includes(".editor-find-slot"), "find bar in document flow slot");
 need(/\.editor-find-slot[\s\S]*?justify-content:\s*flex-end/.test(css), "compact widget aligned right");

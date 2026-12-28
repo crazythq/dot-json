@@ -1157,19 +1157,23 @@ body {
   grid-column: 3;
   grid-row: 1;
 }
-.editor-replace-row:not([hidden]) {
-  display: contents;
-}
-.editor-replace-row[hidden] {
+.editor-find-bar:not(.is-replace-open) .editor-replace-cell {
   display: none !important;
 }
-.replace-field-cluster {
+.replace-field-cluster.editor-replace-cell {
   grid-column: 1;
   grid-row: 2;
 }
-.editor-replace-row .find-count-spacer {
+.find-toolbar-replace.editor-replace-cell {
   grid-column: 2;
   grid-row: 2;
+}
+.find-toolbar-trail.editor-replace-cell {
+  grid-column: 3;
+  grid-row: 2;
+  display: block;
+  width: 91px;
+  min-height: 28px;
 }
 .find-toolbar-find {
   flex-shrink: 0;
@@ -1177,10 +1181,8 @@ body {
   justify-content: flex-end;
 }
 .find-toolbar-replace {
-  grid-column: 3;
-  grid-row: 2;
   flex-shrink: 0;
-  width: 91px;
+  width: 45px;
   justify-content: flex-start;
 }
 .editor-find-bar.is-replace-open .find-expand {
@@ -1221,7 +1223,7 @@ body {
   margin: 0;
   padding: 2px 8px;
   border: 1px solid #3c3c3c;
-  border-radius: 6px;
+  border-radius: 2px;
   background: #3c3c3c;
   color: #cccccc;
   font: 13px/24px var(--font-mono, ui-monospace, monospace);

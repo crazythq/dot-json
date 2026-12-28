@@ -187,10 +187,6 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         resultLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: EditorFindBarMetrics.countColumnMinWidth)
             .isActive = true
 
-        let countSpacer = NSView()
-        countSpacer.translatesAutoresizingMaskIntoConstraints = false
-        countSpacer.widthAnchor.constraint(equalTo: resultLabel.widthAnchor).isActive = true
-
         let findButtonStrip = NSStackView(views: [prevButton, nextButton, selectionButton, closeButton])
         findButtonStrip.orientation = .horizontal
         findButtonStrip.spacing = 1
@@ -210,11 +206,15 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         replaceActions.orientation = .horizontal
         replaceActions.spacing = 1
         replaceActions.translatesAutoresizingMaskIntoConstraints = false
-        replaceActions.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.findToolbarStripWidth)
+        replaceActions.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.replaceToolbarStripWidth)
             .isActive = true
-        replaceActions.distribution = .gravityLeading
 
-        let replaceRow = NSStackView(views: [replaceCluster, countSpacer, replaceActions])
+        let replaceTrailSpacer = NSView()
+        replaceTrailSpacer.translatesAutoresizingMaskIntoConstraints = false
+        replaceTrailSpacer.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.findToolbarStripWidth)
+            .isActive = true
+
+        let replaceRow = NSStackView(views: [replaceCluster, replaceActions, replaceTrailSpacer])
         replaceRow.orientation = .horizontal
         replaceRow.spacing = 6
         replaceRow.alignment = .centerY

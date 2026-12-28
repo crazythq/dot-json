@@ -29,7 +29,7 @@ final class EditorFindBarFieldCluster: NSView {
         self.textField = textField
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = 2
         layer?.borderWidth = 1
         layer?.borderColor = EditorFindBarMetrics.fieldBorder.cgColor
         layer?.backgroundColor = EditorFindBarMetrics.fieldBackground.cgColor
