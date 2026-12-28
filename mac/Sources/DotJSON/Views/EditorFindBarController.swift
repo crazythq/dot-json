@@ -31,24 +31,31 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     private let replaceOneButton = NSButton()
     private let replaceAllButton = NSButton()
     private var replaceRow: NSView?
+    private var findCluster: EditorFindBarFieldCluster?
+    private var replaceCluster: EditorFindBarFieldCluster?
     private var heightConstraint: NSLayoutConstraint?
+    private var widthConstraint: NSLayoutConstraint?
 
     func install(in host: NSView, textView: JSONTextView, positionedAbove sibling: NSView) {
         self.hostView = host
         self.textView = textView
         container.isHidden = true
         container.wantsLayer = true
-        container.layer?.backgroundColor = NSColor(calibratedWhite: 0.18, alpha: 0.98).cgColor
-        container.layer?.cornerRadius = 6
+        container.layer?.backgroundColor = EditorFindBarMetrics.widgetBackground.cgColor
+        container.layer?.borderColor = EditorFindBarMetrics.widgetBorder.cgColor
+        container.layer?.borderWidth = 1
+        container.layer?.cornerRadius = 4
         container.layer?.zPosition = 1000
         container.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(container, positioned: .above, relativeTo: sibling)
 
-        heightConstraint = container.heightAnchor.constraint(equalToConstant: 36)
+        heightConstraint = container.heightAnchor.constraint(equalToConstant: 34)
+        widthConstraint = container.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.widgetWidth)
         NSLayoutConstraint.activate([
-            container.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 48),
             container.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -12),
             container.topAnchor.constraint(equalTo: host.topAnchor, constant: 8),
+            container.widthAnchor.constraint(lessThanOrEqualTo: host.widthAnchor, constant: -24),
+            widthConstraint!,
             heightConstraint!,
         ])
 
@@ -60,6 +67,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         container.isHidden = false
         refreshMatches(selectFirst: matches.isEmpty)
         hostView?.window?.makeFirstResponder(findField)
+        findBarFocusChanged()
     }
 
     func hide() {
@@ -78,124 +86,214 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     // MARK: - UI
 
     private func buildUI() {
-        configureToggle(toggleReplaceButton, title: "›", toolTip: nil)
-        toggleReplaceButton.target = self
-        toggleReplaceButton.action = #selector(toggleReplace)
-
-        configureFindInput(findField)
+        configureExpandButton()
         findField.placeholderString = "Find (↑↓ for history)"
         findField.delegate = self
         findField.target = self
         findField.action = #selector(findFieldAction)
 
-        configureToggle(matchCaseButton, title: "Aa", toolTip: "Match Case (⌥⌘C)")
+        configureInlineToggle(matchCaseButton, title: "Aa", toolTip: "Match Case (⌥⌘C)")
         matchCaseButton.action = #selector(toggleMatchCase)
-        configureToggle(wholeWordButton, title: "ab", toolTip: "Match Whole Word (⌥⌘W)")
+        configureInlineToggle(wholeWordButton, title: "ab", toolTip: "Match Whole Word (⌥⌘W)", underline: true)
         wholeWordButton.action = #selector(toggleWholeWord)
-        configureToggle(regexButton, title: ".*", toolTip: "Use Regular Expression (⌥⌘R)")
+        configureInlineToggle(regexButton, title: ".*", toolTip: "Use Regular Expression (⌥⌘R)")
         regexButton.action = #selector(toggleRegex)
 
-        resultLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        resultLabel.textColor = .secondaryLabelColor
+        resultLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        resultLabel.textColor = EditorFindBarMetrics.mutedText
         resultLabel.isEditable = false
         resultLabel.isBordered = false
         resultLabel.backgroundColor = .clear
         resultLabel.alignment = .right
-        resultLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        resultLabel.setContentHuggingPriority(.required, for: .horizontal)
 
-        configureIcon(prevButton, symbol: "chevron.up", toolTip: "Previous Match (⇧↩)")
+        configureToolbarIcon(prevButton, symbol: "chevron.up", toolTip: "Previous Match (⇧↩)")
         prevButton.action = #selector(goPrev)
-        configureIcon(nextButton, symbol: "chevron.down", toolTip: "Next Match (↩)")
+        configureToolbarIcon(nextButton, symbol: "chevron.down", toolTip: "Next Match (↩)")
         nextButton.action = #selector(goNext)
-        configureToggle(selectionButton, title: "≣", toolTip: "Find in Selection")
+        configureToolbarIcon(selectionButton, symbol: "text.line.magnify", toolTip: "Find in Selection", toggle: true)
         selectionButton.action = #selector(toggleSelection)
-        configureIcon(closeButton, symbol: "xmark", toolTip: "Close (Esc)")
+        configureToolbarIcon(closeButton, symbol: "xmark", toolTip: "Close (Esc)")
         closeButton.action = #selector(hideAction)
 
-        configureFindInput(replaceField)
         replaceField.placeholderString = "Replace"
-        configureToggle(preserveCaseButton, title: "AB", toolTip: "Preserve Case (⌥⌘P)")
+        configureInlineToggle(preserveCaseButton, title: "AB", toolTip: "Preserve Case (⌥⌘P)")
         preserveCaseButton.action = #selector(togglePreserveCase)
-        configureIcon(replaceOneButton, symbol: "arrow.right.square", toolTip: "Replace (↩)")
+        configureToolbarIcon(replaceOneButton, symbol: "arrow.turn.down.right", toolTip: "Replace (↩)")
         replaceOneButton.action = #selector(replaceOne)
-        configureIcon(replaceAllButton, symbol: "arrow.right.to.line.compact", toolTip: "Replace All (⌘↩)")
+        configureToolbarIcon(replaceAllButton, symbol: "rectangle.stack.badge.plus", toolTip: "Replace All (⌘↩)")
         replaceAllButton.action = #selector(replaceAll)
 
-        findField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        findField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let findCluster = EditorFindBarFieldCluster(
+            textField: findField,
+            trailingToggles: [matchCaseButton, wholeWordButton, regexButton]
+        )
+        self.findCluster = findCluster
+
+        let replaceCluster = EditorFindBarFieldCluster(
+            textField: replaceField,
+            trailingToggles: [preserveCaseButton]
+        )
+        self.replaceCluster = replaceCluster
+
+        let countSpacer = NSView()
+        countSpacer.translatesAutoresizingMaskIntoConstraints = false
+        countSpacer.widthAnchor.constraint(equalToConstant: 52).isActive = true
 
         let findRow = NSStackView(views: [
-            toggleReplaceButton, findField, matchCaseButton, wholeWordButton, regexButton,
-            resultLabel, prevButton, nextButton, selectionButton, closeButton,
+            findCluster, resultLabel, prevButton, nextButton, selectionButton, closeButton,
         ])
         findRow.orientation = .horizontal
         findRow.spacing = 4
         findRow.alignment = .centerY
         findRow.distribution = .fill
         findRow.translatesAutoresizingMaskIntoConstraints = false
+        findCluster.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
-        let replaceRow = NSStackView(views: [
-            NSView(), replaceField, preserveCaseButton, replaceOneButton, replaceAllButton,
-        ])
+        let replaceActions = NSStackView(views: [replaceOneButton, replaceAllButton])
+        replaceActions.orientation = .horizontal
+        replaceActions.spacing = 1
+
+        let replaceRow = NSStackView(views: [replaceCluster, countSpacer, replaceActions])
         replaceRow.orientation = .horizontal
         replaceRow.spacing = 4
         replaceRow.alignment = .centerY
+        replaceRow.distribution = .fill
         replaceRow.translatesAutoresizingMaskIntoConstraints = false
         replaceRow.isHidden = true
+        replaceCluster.setContentHuggingPriority(.defaultLow, for: .horizontal)
         self.replaceRow = replaceRow
 
-        let column = NSStackView(views: [findRow, replaceRow])
-        column.orientation = .vertical
-        column.spacing = 4
-        column.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(column)
+        let bodyColumn = NSStackView(views: [findRow, replaceRow])
+        bodyColumn.orientation = .vertical
+        bodyColumn.spacing = 2
+        bodyColumn.translatesAutoresizingMaskIntoConstraints = false
+
+        let root = NSStackView(views: [toggleReplaceButton, bodyColumn])
+        root.orientation = .horizontal
+        root.spacing = 4
+        root.alignment = .top
+        root.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(root)
         NSLayoutConstraint.activate([
-            column.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 6),
-            column.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -6),
-            column.topAnchor.constraint(equalTo: container.topAnchor, constant: 4),
-            column.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
-            findField.widthAnchor.constraint(greaterThanOrEqualToConstant: 160),
-            replaceField.widthAnchor.constraint(greaterThanOrEqualToConstant: 160),
-            resultLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 72),
+            root.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 6),
+            root.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -6),
+            root.topAnchor.constraint(equalTo: container.topAnchor, constant: 4),
+            root.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
+            toggleReplaceButton.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.chevronWidth),
+            findCluster.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
+            replaceCluster.widthAnchor.constraint(equalTo: findCluster.widthAnchor),
         ])
 
-        // Key monitors for Esc / Enter / Option-Command toggles while bar focused.
+        refreshToggleChrome()
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(findBarFocusChanged),
+            name: NSWindow.didBecomeKeyNotification,
+            object: nil
+        )
+
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.handleKey(event) ?? event
         }
     }
 
-    private func configureFindInput(_ field: NSTextField) {
-        field.font = .systemFont(ofSize: 12)
-        field.isBezeled = true
-        field.bezelStyle = .roundedBezel
-        field.isBordered = true
-        field.drawsBackground = true
-        field.backgroundColor = NSColor(hex: "#1e1e1e")
-        field.textColor = NSColor(hex: "#d4d4d4")
-        field.focusRingType = .default
+    private func configureExpandButton() {
+        toggleReplaceButton.bezelStyle = .inline
+        toggleReplaceButton.isBordered = false
+        toggleReplaceButton.toolTip = nil
+        toggleReplaceButton.target = self
+        toggleReplaceButton.action = #selector(toggleReplace)
+        updateExpandButtonSymbol()
     }
 
-    private func configureToggle(_ button: NSButton, title: String, toolTip: String?) {
-        button.title = title
+    private func updateExpandButtonSymbol() {
+        let name = replaceExpanded ? "chevron.down" : "chevron.right"
+        let config = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
+        toggleReplaceButton.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        toggleReplaceButton.imagePosition = .imageOnly
+        toggleReplaceButton.contentTintColor = EditorFindBarMetrics.primaryText
+    }
+
+    private func configureInlineToggle(_ button: NSButton, title: String, toolTip: String, underline: Bool = false) {
         button.bezelStyle = .inline
         button.setButtonType(.toggle)
-        button.isBordered = true
-        button.font = .systemFont(ofSize: 11, weight: .medium)
-        button.target = self
+        button.isBordered = false
         button.toolTip = toolTip
+        button.target = self
+        button.wantsLayer = true
+        button.layer?.cornerRadius = 2
+        if underline {
+            let attr = NSMutableAttributedString(string: title, attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                .foregroundColor: EditorFindBarMetrics.primaryText.withAlphaComponent(0.75),
+            ])
+            wholeWordAttributedTitle = attr
+            button.attributedTitle = attr
+        } else {
+            button.title = title
+            button.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        }
         button.setContentHuggingPriority(.required, for: .horizontal)
     }
 
-    private func configureIcon(_ button: NSButton, symbol: String, toolTip: String) {
+    private var wholeWordAttributedTitle = NSMutableAttributedString()
+
+    private func configureToolbarIcon(
+        _ button: NSButton,
+        symbol: String,
+        toolTip: String,
+        toggle: Bool = false
+    ) {
         button.bezelStyle = .inline
-        button.setButtonType(.momentaryPushIn)
-        button.isBordered = true
-        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)
-        button.imagePosition = .imageOnly
-        button.target = self
+        button.setButtonType(toggle ? .toggle : .momentaryPushIn)
+        button.isBordered = false
         button.toolTip = toolTip
+        button.target = self
+        button.wantsLayer = true
+        button.layer?.cornerRadius = 3
+        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip)?
+            .withSymbolConfiguration(config)
+        button.imagePosition = .imageOnly
+        button.contentTintColor = EditorFindBarMetrics.primaryText
         button.setContentHuggingPriority(.required, for: .horizontal)
+        button.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 22).isActive = true
+    }
+
+    private func refreshToggleChrome() {
+        func styleInline(_ button: NSButton, on: Bool, underline: Bool = false) {
+            let color = on ? EditorFindBarMetrics.primaryText : EditorFindBarMetrics.primaryText.withAlphaComponent(0.75)
+            button.layer?.backgroundColor = on
+                ? NSColor.white.withAlphaComponent(0.16).cgColor
+                : NSColor.clear.cgColor
+            if underline {
+                let title = NSMutableAttributedString(attributedString: wholeWordAttributedTitle)
+                title.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: title.length))
+                button.attributedTitle = title
+            } else {
+                button.contentTintColor = color
+            }
+        }
+        styleInline(matchCaseButton, on: matchCaseButton.state == .on)
+        styleInline(wholeWordButton, on: wholeWordButton.state == .on, underline: true)
+        styleInline(regexButton, on: regexButton.state == .on)
+        styleInline(preserveCaseButton, on: preserveCaseButton.state == .on)
+        let selOn = selectionButton.state == .on
+        selectionButton.layer?.backgroundColor = selOn
+            ? NSColor(calibratedRed: 0, green: 0.48, blue: 0.8, alpha: 0.35).cgColor
+            : NSColor.clear.cgColor
+    }
+
+    @objc private func findBarFocusChanged() {
+        let findFocused = findField.currentEditor() != nil || container.window?.firstResponder === findField
+        let replaceFocused = replaceField.currentEditor() != nil || container.window?.firstResponder === replaceField
+        findCluster?.setFocused(findFocused)
+        replaceCluster?.setFocused(replaceFocused)
     }
 
     // MARK: - Actions
@@ -205,23 +303,26 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     @objc private func toggleReplace() {
         replaceExpanded.toggle()
         replaceRow?.isHidden = !replaceExpanded
-        toggleReplaceButton.title = replaceExpanded ? "˅" : "›"
-        heightConstraint?.constant = replaceExpanded ? 68 : 36
+        updateExpandButtonSymbol()
+        heightConstraint?.constant = replaceExpanded ? 60 : 34
         container.layoutSubtreeIfNeeded()
     }
 
     @objc private func toggleMatchCase() {
         options.matchCase = matchCaseButton.state == .on
+        refreshToggleChrome()
         refreshMatches(selectFirst: true)
     }
 
     @objc private func toggleWholeWord() {
         options.wholeWord = wholeWordButton.state == .on
+        refreshToggleChrome()
         refreshMatches(selectFirst: true)
     }
 
     @objc private func toggleRegex() {
         options.useRegex = regexButton.state == .on
+        refreshToggleChrome()
         refreshMatches(selectFirst: true)
     }
 
@@ -234,11 +335,13 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         } else {
             pinnedSelectionRanges = []
         }
+        refreshToggleChrome()
         refreshMatches(selectFirst: true)
     }
 
     @objc private func togglePreserveCase() {
         options.preserveCase = preserveCaseButton.state == .on
+        refreshToggleChrome()
     }
 
     @objc private func findFieldAction() {
@@ -331,6 +434,7 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             selectionButton.state = .off
             pinnedSelectionRanges = []
             selections = []
+            refreshToggleChrome()
         }
 
         matches = EditorFindEngine.findMatches(
@@ -353,15 +457,15 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         let queryEmpty = findField.stringValue.isEmpty
         if queryEmpty {
             resultLabel.stringValue = ""
-            resultLabel.textColor = .secondaryLabelColor
+            resultLabel.textColor = EditorFindBarMetrics.mutedText
             return
         }
         if matches.isEmpty {
             resultLabel.stringValue = "No results"
-            resultLabel.textColor = NSColor(calibratedRed: 0.85, green: 0.35, blue: 0.35, alpha: 1)
+            resultLabel.textColor = EditorFindBarMetrics.errorText
         } else {
             resultLabel.stringValue = "\(activeIndex + 1) of \(matches.count)"
-            resultLabel.textColor = .secondaryLabelColor
+            resultLabel.textColor = EditorFindBarMetrics.mutedText
         }
     }
 
@@ -415,16 +519,20 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             switch event.charactersIgnoringModifiers {
             case "c", "C":
                 matchCaseButton.state = matchCaseButton.state == .on ? .off : .on
-                toggleMatchCase(); return nil
+                toggleMatchCase()
+                return nil
             case "w", "W":
                 wholeWordButton.state = wholeWordButton.state == .on ? .off : .on
-                toggleWholeWord(); return nil
+                toggleWholeWord()
+                return nil
             case "r", "R":
                 regexButton.state = regexButton.state == .on ? .off : .on
-                toggleRegex(); return nil
+                toggleRegex()
+                return nil
             case "p", "P":
                 preserveCaseButton.state = preserveCaseButton.state == .on ? .off : .on
-                togglePreserveCase(); return nil
+                togglePreserveCase()
+                return nil
             default: break
             }
         }

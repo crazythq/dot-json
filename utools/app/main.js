@@ -94,15 +94,25 @@
   }
   function showEditorFindBar() {
     const bar = document.getElementById("editor-find-bar");
-    if (bar) bar.hidden = false;
+    if (bar) {
+      bar.hidden = false;
+      syncFindBarReplaceChrome();
+    }
   }
+  function syncFindBarReplaceChrome() {
+    const bar = document.getElementById("editor-find-bar");
+    const row = document.getElementById("editor-replace-row");
+    if (bar && row) bar.classList.toggle("is-replace-open", !row.hidden);
+  }
+
   function hideEditorFindBar() {
     const bar = document.getElementById("editor-find-bar");
-    if (bar) bar.hidden = true;
+    if (bar) {
+      bar.hidden = true;
+      bar.classList.remove("is-replace-open");
+    }
     const row = document.getElementById("editor-replace-row");
     if (row) row.hidden = true;
-    const toggleBtn = document.getElementById("find-toggle-replace");
-    if (toggleBtn) toggleBtn.textContent = ">";
     state.editorFindSelectionScope = null;
     const selBtn = document.getElementById("find-selection");
     if (selBtn) selBtn.classList.remove("is-on");
@@ -1939,10 +1949,9 @@
     on("find-next", function () { gotoEditorMatch(1, { keepSearchFocus: true }); });
     on("find-toggle-replace", function () {
       const row = document.getElementById("editor-replace-row");
-      const btn = document.getElementById("find-toggle-replace");
       if (!row) return;
       row.hidden = !row.hidden;
-      if (btn) btn.textContent = row.hidden ? ">" : "v";
+      syncFindBarReplaceChrome();
     });
     function toggle(id) { const el = document.getElementById(id); if (el) el.classList.toggle("is-on"); applyEditorSearch(editorSearchValue(), { silent: true }); }
     on("find-case", function () { toggle("find-case"); });

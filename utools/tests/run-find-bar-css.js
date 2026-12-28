@@ -15,8 +15,8 @@ function need(cond, name) {
 
 need(/\.editor-find-bar\[hidden\][\s\S]*?display:\s*none\s*!important/.test(css), "find bar hidden rule");
 need(/\.editor-replace-row\[hidden\][\s\S]*?display:\s*none\s*!important/.test(css), "replace row hidden rule");
-need(css.includes("overflow-x: auto") && css.includes(".editor-find-row"), "find row horizontal scroll");
-need(css.includes("flex-shrink: 0") && css.includes(".find-count"), "count does not shrink");
+need(css.includes(".find-field-cluster") && css.includes(".find-inline-toggles"), "vscode inline toggles");
+need(css.includes(".editor-find-bar") && css.includes("right: 12px") && css.includes("left: auto"), "top-right widget");
 
 if (failed) process.exit(1);
 console.log("\nall passed");
