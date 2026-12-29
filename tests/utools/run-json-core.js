@@ -104,10 +104,21 @@ assertEqual(
   '{"name":"hello, world","age":"1"}',
   "repair keeps comma inside equals value"
 );
-assertThrows(
-  () => core.repair("{url=https://x.com?a=1&b=2, name=n}"),
-  "repair rejects equals inside value"
+assertEqual(
+  core.repair("{url=https://x.com?a=1&b=2, name=n}"),
+  '{"url":"https://x.com?a=1&b=2","name":"n"}',
+  "repair keeps equals inside url value"
 );
+const messagePayload = "{fileName=null, msgType=image, dashscopeOssUrl=oss://dashscope-instant/16a39ed26f1251b160043e6d94e49a19/2026-12-15/4386b071-3bec-9357-830b-fc17c2b2fc15/12278752782561306620_1796835362164_external.jpg, sessionName=null, msgSender=wm8A0kCAAAhs8GyzAy3xI6MlcFTXhv5A, msgId=12278752782561306620_1796835362164_external, remarkName=null, sessionId=h0000000000001122710131964035072, title=null, arkFileId=file-20261215155442-pqs6k, pdfImageList=null, target=false, slotHistory=[{category=农户自产自销证明, slots=[{label=农户姓名, optionals=[闵三友], type=文本, llmValue=闵三友, dictionaryContent=[]}, {label=身份证号, optionals=[452329196512211437], type=文本, llmValue=452329196512211437, dictionaryContent=[]}], chatDataFile={fileName=12278752782561306620_1796835362164_external.jpg, fileSize=2074652, angle=0, isHandwriting=true, hasAngleDetector=false, url=https://file.satp.cn/v3/6f4k1xYKywSCqHSw.h0000000000001129803588372553728.jpg?tenant=, fileId=h0000000000001129803588372553728}}], additionalPrompt=null, subMsgType=null, msgContent=null, chatDataFile={fileName=12278752782561306620_1796835362164_external.jpg, size=null, fileSize=2074652, isHandwriting=true, angle=0, hasAngleDetector=false, mimetype=null, arkFileId=null, url=https://file.satp.cn/v3/6f4k1xYKywSCqHSw.h0000000000001129803588372553728.jpg?tenant=, fileBase64=null, fileId=h0000000000001129803588372553728}, nickname=null, msgTime=1796835358000, id=h0000000000001129803576073191424, fileBase64=null}";
+const repairedPayload = core.repair(messagePayload);
+JSON.parse(repairedPayload);
+assertEqual(
+  repairedPayload.includes('"url":"https://file.satp.cn/v3/6f4k1xYKywSCqHSw.h0000000000001129803588372553728.jpg?tenant="'),
+  true,
+  "repair keeps tenant query in url"
+);
+assertEqual(repairedPayload.includes('"target":"false"'), true, "repair keeps false as string");
+assertEqual(repairedPayload.includes('"optionals":["闵三友"]'), true, "repair keeps chinese array value");
 assertEqual(
   core.repair("{a={b=1}, tags=[x, y]}"),
   '{"a":{"b":"1"},"tags":["x","y"]}',
