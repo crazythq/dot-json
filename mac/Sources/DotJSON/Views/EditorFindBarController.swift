@@ -540,25 +540,43 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
 
     private func applyHighlights() {
         guard let textView else { return }
+        let currentIndex = activeIndex
         textView.applyThemeAttributesToCurrentText()
         guard let storage = textView.textStorage else { return }
         storage.beginEditing()
         for (idx, match) in matches.enumerated() {
-            let color = idx == activeIndex ? JSONTextView.activeSearchMatchColor : JSONTextView.searchMatchColor
+            let color = idx == currentIndex
+                ? JSONTextView.activeSearchMatchColor
+                : JSONTextView.searchMatchColor
             storage.addAttribute(.backgroundColor, value: color, range: match.range)
         }
         storage.endEditing()
+        textView.needsDisplay = true
     }
 
     private func clearHighlights() {
         textView?.applyThemeAttributesToCurrentText()
     }
 
+    /// 查找/替换输入框持焦时，不要用整段选区盖住当前命中（与 uTools `keepSearchFocus` 一致）。
+    private func findBarHoldsKeyboardFocus() -> Bool {
+        guard let window = container.window else { return false }
+        let responder = window.firstResponder
+        if responder === findField || responder === replaceField { return true }
+        if let editor = findField.currentEditor(), responder === editor { return true }
+        if let editor = replaceField.currentEditor(), responder === editor { return true }
+        return false
+    }
+
     private func revealActive() {
         guard let textView, matches.indices.contains(activeIndex) else { return }
-        let range = matches[activeIndex].range
-        textView.setSelectedRange(range)
-        textView.scrollRangeToVisible(range)
+        let matchRange = matches[activeIndex].range
+        textView.scrollRangeToVisible(matchRange)
+        if findBarHoldsKeyboardFocus() {
+            textView.setSelectedRange(NSRange(location: matchRange.location, length: 0))
+        } else {
+            textView.setSelectedRange(matchRange)
+        }
         applyHighlights()
     }
 
