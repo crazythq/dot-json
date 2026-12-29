@@ -13,6 +13,38 @@ struct DotJSONResourceBundleTests {
         #expect(localized != "toolbar.convert")
     }
 
+  @Test func packageManifestDoesNotUseProcessExclusions() throws {
+    let manifest = macPackageRoot().appendingPathComponent("Package.swift")
+    let source = try String(contentsOf: manifest, encoding: .utf8)
+    #expect(!source.contains("exclusions:"))
+    #expect(source.contains(".copy(\"Resources/Codicons\")"))
+  }
+
+  @Test func findBarCodiconSvgsShipInResources() {
+    let names = [
+      "chevron-right",
+      "chevron-down",
+      "arrow-up",
+      "arrow-down",
+      "list-selection",
+      "replace",
+      "replace-all",
+      "close",
+    ]
+    let bundle = DotJSONResourceBundle.bundle
+    for name in names {
+      let url = CodiconImage.resourceURL(named: name, bundle: bundle)
+      #expect(url != nil, "missing Codicons/\(name).svg")
+      if let url {
+        #expect(url.path.contains("Codicons"), "expected Codicons subdirectory for \(name).svg")
+      }
+      if let url {
+        let data = try? Data(contentsOf: url)
+        #expect(data != nil && !(data?.isEmpty ?? true), "empty \(name).svg")
+      }
+    }
+  }
+
     /// `mac/` 包根目录（本文件位于 `Tests/DotJSONTests/`）。
     private func macPackageRoot() -> URL {
         URL(fileURLWithPath: #filePath)

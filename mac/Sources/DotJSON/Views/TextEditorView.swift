@@ -177,8 +177,8 @@ final class JSONTextView: NSTextView {
 
     /// 读取纯文本并转交 ViewModel；没有纯文本时不执行任何操作。
     ///
-    /// 空文档时整体粘贴并交由 ViewModel 自动格式化（粘贴 JSON 文件内容的常见
-    /// 路径）；非空文档时只在光标/选区处插入，绝不替换整个标签页的内容。
+    /// 空文档或选区覆盖全部正文时，整份替换并交由 ViewModel 按粘贴原文判断展开；
+    /// 否则只在光标/选区处插入，保留当前展开状态。
     ///
     /// - Parameter sender: 触发粘贴动作的菜单项或响应链对象。
     override func paste(_ sender: Any?) {
@@ -189,11 +189,17 @@ final class JSONTextView: NSTextView {
         }
         // JSON 编辑器只接受纯文本，不能让富文本通过父类实现绕过格式化与校验。
         guard let text = sourcePasteboard.string(forType: .string) else { return }
-        let isEmptyDocument = string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if isEmptyDocument {
+        let documentLength = (string as NSString).length
+        let selection = selectedRange()
+        let isBlankDocument = string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let isFullReplacement = DocumentPasteExpansion.isFullDocumentReplacement(
+            documentLength: documentLength,
+            selectedRange: selection
+        )
+        if isBlankDocument || isFullReplacement {
             onPaste?(text)
         } else {
-            insertText(text, replacementRange: selectedRange)
+            insertText(text, replacementRange: selection)
         }
     }
 
@@ -213,10 +219,10 @@ final class JSONTextView: NSTextView {
         return super.performDragOperation(sender)
     }
 
-    /// 拦截 ⌘F，弹出原生查找栏。
-    ///
-    /// SwiftUI 不提供默认 Find 菜单，NSTextView 的 `performFindPanelAction` 仅在菜单触发时
-    /// 调用。这里直接拦截键盘事件，保证 ⌘F 一定能打开查找栏。
+    /// 自定义查找条控制器（v1.1.8）；⌘F 打开它而不是系统查找栏。
+    weak var findBarController: EditorFindBarController?
+
+    /// 拦截 ⌘F，弹出自定义查找条。
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.modifierFlags.contains(.command),
               event.charactersIgnoringModifiers == "f" else {
@@ -224,32 +230,15 @@ final class JSONTextView: NSTextView {
         }
         guard let responder = window?.firstResponder as? NSView,
               self === responder || responder.isDescendant(of: self) else {
-            // key equivalent 会遍历窗口内的视图；非焦点编辑器必须放行给右侧树。
             return super.performKeyEquivalent(with: event)
         }
-        usesFindBar = true
-        isIncrementalSearchingEnabled = true
-        performFindPanelAction(Self.makeShowFindInterfaceSender())
+        findBarController?.show()
         return true
     }
 
-    /// 创建 AppKit 查找动作要求的发送者。
-    ///
-    /// - Returns: tag 为 `showFindInterface` 的菜单项，可传给 `performFindPanelAction(_:)`。
-    ///
-    /// `performFindPanelAction(_:)` 通过 sender 的 tag 区分显示查找栏、查找下一项等动作；
-    /// 传入 `nil` 没有动作语义，在 SwiftUI 托管的文本视图里不会可靠打开查找栏。
-    static func makeShowFindInterfaceSender() -> NSMenuItem {
-        let sender = NSMenuItem()
-        sender.tag = NSTextFinder.Action.showFindInterface.rawValue
-        return sender
-    }
-
-    /// 响应菜单或快捷键的查找面板动作。
+    /// 菜单触发的查找动作也转到自定义查找条。
     override func performFindPanelAction(_ sender: Any?) {
-        usesFindBar = true
-        isIncrementalSearchingEnabled = true
-        super.performFindPanelAction(sender)
+        findBarController?.show()
     }
 }
 
@@ -294,21 +283,38 @@ struct TextEditorView: NSViewRepresentable {
 
         scrollView.documentView = textView
 
-        // 原生 ⌘F 查找栏
-        textView.usesFindBar = true
-        textView.isIncrementalSearchingEnabled = true
+        // v1.1.8: 自定义查找条，不再使用系统 find bar。
+        textView.usesFindBar = false
+        textView.isIncrementalSearchingEnabled = false
         let rulerView = LineNumberRulerView(scrollView: scrollView)
         rulerView.clientView = textView
+        let findBand = NSLayoutGuide()
+        containerView.addLayoutGuide(findBand)
+        let findBandHeight = findBand.heightAnchor.constraint(equalToConstant: 0)
+
         containerView.addSubview(rulerView)
         containerView.addSubview(scrollView)
+        let findBar = EditorFindBarController()
+        findBar.install(
+            in: containerView,
+            findBand: findBand,
+            findBandHeight: findBandHeight,
+            textView: textView
+        )
+        textView.findBarController = findBar
+        context.coordinator.findBarController = findBar
         NSLayoutConstraint.activate([
+            findBand.topAnchor.constraint(equalTo: containerView.topAnchor),
+            findBand.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            findBand.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            findBandHeight,
             rulerView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
-            rulerView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            rulerView.topAnchor.constraint(equalTo: scrollView.topAnchor),
             rulerView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
             rulerView.widthAnchor.constraint(equalToConstant: LineNumberRulerView.width),
             scrollView.leadingAnchor.constraint(equalTo: rulerView.trailingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
-            scrollView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            scrollView.topAnchor.constraint(equalTo: findBand.bottomAnchor),
             scrollView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor),
         ])
         context.coordinator.textView = textView
@@ -354,6 +360,7 @@ struct TextEditorView: NSViewRepresentable {
         var textView: JSONTextView?
         var scrollView: NSScrollView?
         var lineNumberRulerView: LineNumberRulerView?
+        var findBarController: EditorFindBarController?
         private var lastDocumentLayoutViewportSize: NSSize?
 
         init(viewModel: EditorViewModel) {
@@ -426,6 +433,9 @@ struct TextEditorView: NSViewRepresentable {
                 textView.setPlainText(rawText)
                 textView.updateDocumentSize(in: scrollView)
                 lastDocumentLayoutViewportSize = scrollView.contentView.bounds.size
+                if findBarController?.isVisible == true {
+                    findBarController?.refreshMatches(selectFirst: false)
+                }
             } else {
                 textView.applyThemeAttributesToCurrentText()
                 updateDocumentSizeIfViewportChanged(textView, in: scrollView)
@@ -445,6 +455,9 @@ struct TextEditorView: NSViewRepresentable {
                 lineNumber: viewModel.errorLineNumber,
                 message: viewModel.errorMessage
             )
+            if findBarController?.isVisible == true {
+                findBarController?.refreshMatches(selectFirst: false)
+            }
         }
 
         /// 将标准粘贴动作交给 ViewModel 自动格式化并触发校验。

@@ -78,13 +78,13 @@ dotjson --version
 
 - 解析输入并输出可读 JSON。
 - `--indent` 接受 `2`、`4` 或 `tab`，默认值为 `4`。
-- 沿用 `JSONFormatter` 的确定性 key 排序行为。
+- 沿用 `JSONFormatter`，对象键保持原文顺序。
 - JSON 无效时不产生 stdout 内容。
 
 ### `minify`
 
 - 解析输入并输出单行 JSON。
-- 沿用 `JSONFormatter` 的确定性 key 排序行为。
+- 沿用 `JSONFormatter`，对象键保持原文顺序。
 - JSON 无效时不产生 stdout 内容。
 
 ### `validate`

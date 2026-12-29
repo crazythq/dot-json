@@ -32,8 +32,6 @@
     editorGutter: document.getElementById("editor-gutter"),
     tree: document.getElementById("tree"),
     status: document.getElementById("status"),
-    fileLabel: document.getElementById("file-label"),
-    indent: document.getElementById("indent-select"),
     treeSearch: document.getElementById("tree-search"),
     searchCount: document.getElementById("search-count"),
     editorSearch: document.getElementById("editor-search"),
@@ -60,6 +58,107 @@
     settingsAutoFormat: document.getElementById("settings-auto-format"),
   };
 
+  let pendingExpansionText = null;
+  const editorFindHistory =
+    globalThis.DotJSONFindHistory && typeof DotJSONFindHistory.createFindHistory === "function"
+      ? DotJSONFindHistory.createFindHistory(30)
+      : null;
+
+  function pushEditorFindHistory(query) {
+    if (!editorFindHistory) return;
+    const q = query == null ? "" : String(query);
+    if (!q) return;
+    editorFindHistory.push(q);
+  }
+
+  function stepEditorFindHistory(delta) {
+    const findInput = document.getElementById("find-input");
+    if (!editorFindHistory || !findInput) return;
+    const result = editorFindHistory.step(delta, findInput.value);
+    findInput.value = result.value;
+    applyEditorSearch(editorSearchValue(), { silent: true });
+    state.editorSearchApplied = editorSearchValue();
+  }
+  function editorSearchValue() {
+    const el = document.getElementById("find-input") || els.editorSearch;
+    return el ? String(el.value || "") : "";
+  }
+  function setEditorSearchValue(v) {
+    const el = document.getElementById("find-input") || els.editorSearch;
+    if (el) el.value = v == null ? "" : String(v);
+  }
+  function editorSearchCountEl() {
+    return document.getElementById("find-count") || els.editorSearchCount;
+  }
+  function afterFindBarLayoutChange() {
+    updateEditorLineNumbers();
+    syncEditorHighlightScroll();
+  }
+  function editorFindBarVisible() {
+    const bar = document.getElementById("editor-find-bar");
+    return !!(bar && !bar.hidden);
+  }
+
+  // 关闭查找后再次打开算「重新开始」：编辑器里有选中文本就用它当查找词，否则查找框为空。
+  // 只在查找条从关闭变为打开时调用；查找条已经开着时再按 Cmd/Ctrl+F 不改当前查找词。
+  function restartEditorFindFromSelection() {
+    const editor = els.editor;
+    let selected = "";
+    if (editor && editor.selectionEnd > editor.selectionStart) {
+      selected = String(editor.value || "").slice(editor.selectionStart, editor.selectionEnd);
+    }
+    setEditorSearchValue(selected);
+    state.editorSearchApplied = selected;
+    applyEditorSearch(selected, { silent: true });
+  }
+
+  function showEditorFindBar() {
+    const bar = document.getElementById("editor-find-bar");
+    const wasHidden = !bar || bar.hidden;
+    if (wasHidden) restartEditorFindFromSelection();
+    if (bar) {
+      bar.hidden = false;
+      syncFindBarReplaceChrome();
+    }
+    requestAnimationFrame(afterFindBarLayoutChange);
+  }
+  function syncFindBarReplaceChrome() {
+    const bar = document.getElementById("editor-find-bar");
+    const expanded = !!(bar && bar.classList.contains("is-replace-open"));
+    const expandIcon = document.querySelector(".find-expand-codicon");
+    if (expandIcon && expandIcon instanceof HTMLImageElement) {
+      expandIcon.src = expanded
+        ? "assets/codicons/chevron-down.svg"
+        : "assets/codicons/chevron-right.svg";
+    }
+    requestAnimationFrame(afterFindBarLayoutChange);
+  }
+
+  function hideEditorFindBar() {
+    const bar = document.getElementById("editor-find-bar");
+    if (bar) {
+      bar.hidden = true;
+      bar.classList.remove("is-replace-open");
+    }
+    // 关闭按钮和 Esc 都走这里：清掉待执行的输入防抖、查找词和匹配，匹配高亮随之消失。
+    clearTimeout(state.editorSearchTimer);
+    setEditorSearchValue("");
+    state.editorSearchApplied = "";
+    state.editorMatches = [];
+    state.editorMatchIndex = -1;
+    updateEditorSearchCount();
+    updateEditorHighlights();
+    // 同时清掉本标签保存的查找词，避免切走再切回时 restoreSearchFromDoc 把旧词和高亮带回来。
+    const doc = activeDoc();
+    if (doc) doc.editorSearchQuery = "";
+    state.editorFindSelectionScope = null;
+    const selBtn = document.getElementById("find-selection");
+    if (selBtn) selBtn.classList.remove("is-on");
+    if (els.editor) els.editor.focus();
+    requestAnimationFrame(afterFindBarLayoutChange);
+  }
+
+
   const state = {
     root: null,
     expanded: new Set(["0"]),
@@ -78,6 +177,7 @@
     matchIndex: -1,
     editorMatches: [],
     editorMatchIndex: -1,
+    editorFindSelectionScope: null,
     searchTimer: null,
     editorSearchTimer: null,
     editorSearchApplied: "",
@@ -92,6 +192,27 @@
   function activeDoc() {
     return WS.activeDoc(ws);
   }
+
+  /**
+   * 按缩进写回时一律用设置对话框里的「默认缩进」。
+   * 用户 2026-12-29：「不行，都要使用设置里的缩进」。
+   * 已打开文档自己保存的 indentKey 不再参与格式化、转换、粘贴格式化、对比写回、树节点写回。
+   * 参数 doc 保留，调用处不用改；这里故意不读它。
+   */
+  function indentKeyOf(doc) {
+    void doc;
+    return prefs.defaultIndent || "fourSpaces";
+  }
+
+  /**
+   * 打开文件时写入、以及打开时自动格式化所用的缩进。
+   * 同样只取设置里的缩进，不沿用已打开标签或被复用空标签上保存的 indentKey。
+   */
+  function indentKeyForOpen(filePath) {
+    void filePath;
+    return indentKeyOf(null);
+  }
+
 
   function tabDisplayName(doc, index) {
     if (doc.title) return doc.title;
@@ -108,7 +229,7 @@
     } else {
       Doc.setText(doc, els.editor.value, {});
     }
-    Doc.setIndent(doc, els.indent.value);
+    // 工具栏缩进下拉已去掉。这里只把正文写回当前文档，不改它的 indentKey。
   }
 
   function loadPreferences() {
@@ -134,7 +255,6 @@
     const doc = activeDoc();
     if (doc && WS.isReusableEmpty(doc)) {
       Pref.applyToNewDoc(doc, prefs);
-      if (els.indent) els.indent.value = prefs.defaultIndent;
     }
   }
 
@@ -329,7 +449,7 @@
     let text = line.rawText;
     if (line.isValid) {
       try {
-        text = core.format(line.rawText, doc.indentKey || els.indent.value || "fourSpaces");
+        text = core.format(line.rawText, indentKeyOf(doc));
       } catch (_err) {
         text = line.rawText;
       }
@@ -339,7 +459,7 @@
     updateDirtyMark();
     updateEditorLineNumbers();
     updateJsonlChrome();
-    state.expanded = new Set(["0"]);
+    // 切换 JSONL 当前条：保留展开状态（v1.1.8）
     state.selectedId = null;
     refreshTree();
     if (!line.isValid) {
@@ -376,6 +496,11 @@
     };
     Doc.setText(doc, jsonlFullText(doc), {});
     if (options.markSaved) Doc.markSaved(doc);
+    // 新打开 JSONL：按「当前这一条」原文判断展开，不是整份文件。
+    if (options.judgeExpansion) {
+      const line = doc.jsonlMode.lines[recordIndex];
+      pendingExpansionText = line ? line.rawText : "";
+    }
     showJsonlRecord(recordIndex, { skipFlush: true, silent: options.silent });
     return true;
   }
@@ -391,7 +516,7 @@
     if (options.markSaved) Doc.markSaved(doc);
     els.editor.value = full;
     updateEditorLineNumbers();
-    if (els.editorSearch.value) applyEditorSearch(els.editorSearch.value, { silent: true });
+    if (editorSearchValue()) applyEditorSearch(editorSearchValue(), { silent: true });
     else updateEditorHighlights();
     updateJsonlChrome();
     updateDirtyMark();
@@ -621,14 +746,17 @@
 
   function saveSearchToDoc(doc) {
     if (!doc) return;
-    doc.editorSearchQuery = els.editorSearch ? String(els.editorSearch.value || "") : "";
+    // 旧的常驻查找框已去掉，按当前查找条保存，切回标签时才能还原。
+    doc.editorSearchQuery = String(editorSearchValue() || "");
     doc.treeSearchQuery = els.treeSearch ? String(els.treeSearch.value || "") : "";
   }
 
   function restoreSearchFromDoc(doc) {
-    const editorQ = doc && doc.editorSearchQuery != null ? String(doc.editorSearchQuery) : "";
+    // 查找条关着时不还原查找词：关闭后的查找已经结束，切标签不应重新出现高亮。
+    const editorQ =
+      editorFindBarVisible() && doc && doc.editorSearchQuery != null ? String(doc.editorSearchQuery) : "";
     const treeQ = doc && doc.treeSearchQuery != null ? String(doc.treeSearchQuery) : "";
-    if (els.editorSearch) els.editorSearch.value = editorQ;
+    setEditorSearchValue(editorQ);
     if (els.treeSearch) els.treeSearch.value = treeQ;
     state.editorSearchApplied = editorQ;
     state.treeSearchApplied = treeQ;
@@ -651,14 +779,13 @@
   function bindActiveDocToEditor() {
     const doc = activeDoc();
     if (!doc) return;
-    els.indent.value = doc.indentKey || "fourSpaces";
-    state.expanded = new Set(["0"]);
+    // 切换文档时不再把 indentKey 写回已删除的工具栏下拉。
+    restoreExpandedFromDoc(doc);
     state.selectedId = null;
     state.matches = [];
     state.matchIndex = -1;
     state.editorMatches = [];
     state.editorMatchIndex = -1;
-    syncFileLabel();
     updateDirtyMark();
     if (doc.jsonlMode) {
       showJsonlRecord(doc.jsonlMode.recordIndex || 0, { skipFlush: true, silent: true });
@@ -850,7 +977,6 @@
     state.renameCancelOnBlur = false;
     if (index >= 0 && index < ws.tabs.length) WS.renameTab(ws, index, raw);
     renderTabs();
-    if (index === ws.activeIndex) syncFileLabel();
     syncDiffPanelAfterTabsChange();
     schedulePersistSession();
     renameCommitting = false;
@@ -894,7 +1020,6 @@
     Pref.applyToNewDoc(doc, prefs);
     doc.editorSearchQuery = "";
     doc.treeSearchQuery = "";
-    els.indent.value = prefs.defaultIndent;
     bindActiveDocToEditor();
     syncDiffPanelAfterTabsChange();
     schedulePersistSession();
@@ -957,8 +1082,6 @@
     els.tabMenu.style.top = `${Math.max(0, Math.min(y, maxY))}px`;
   }
 
-  Doc.setIndent(activeDoc(), els.indent.value);
-
   function setStatus(message, kind) {
     els.status.textContent = message;
     els.status.classList.remove("is-error", "is-ok");
@@ -975,15 +1098,8 @@
     return base + "。" + tip;
   }
 
-  function syncFileLabel() {
-    const doc = activeDoc();
-    els.fileLabel.textContent = doc && doc.fileName ? doc.fileName : "";
-  }
-
   function updateDirtyMark() {
-    const doc = activeDoc();
-    const mark = document.getElementById("dirty-mark");
-    if (mark) mark.hidden = !(doc && doc.isDirty);
+    // 文本栏标题右侧的未保存红点已去掉。未保存标记只画在标签上。
     renderTabs();
   }
 
@@ -1043,10 +1159,8 @@
         filePath: options.filePath,
         fileName: options.fileName || options.filePath.split(/[/\\]/).pop(),
       });
-      syncFileLabel();
     } else if (options.clearFile && doc) {
       Doc.clearFile(doc);
-      syncFileLabel();
     }
     if ((options.filePath || options.clearFile) && doc) {
       Doc.markSaved(doc);
@@ -1054,7 +1168,7 @@
     updateJsonlChrome();
     updateDirtyMark();
     updateEditorLineNumbers();
-    if (els.editorSearch.value) applyEditorSearch(els.editorSearch.value, { silent: true });
+    if (editorSearchValue()) applyEditorSearch(editorSearchValue(), { silent: true });
     else updateEditorHighlights();
     scheduleParse(options.immediate);
   }
@@ -1066,6 +1180,38 @@
       return;
     }
     state.parseTimer = setTimeout(refreshTree, 180);
+  }
+
+
+  function persistExpandedToDoc() {
+    const doc = activeDoc();
+    if (!doc) return;
+    doc.expandedIds = Array.from(state.expanded || []);
+  }
+
+  function restoreExpandedFromDoc(doc) {
+    if (doc && Array.isArray(doc.expandedIds) && doc.expandedIds.length) {
+      state.expanded = new Set(doc.expandedIds);
+    } else {
+      state.expanded = new Set(["0"]);
+    }
+    if (!state.expanded.has("0")) state.expanded.add("0");
+  }
+
+  function applyDefaultExpansionForText(originalText) {
+    const Size = globalThis.DotJSONSize;
+    const bytes = Size ? Size.utf8ByteLength(originalText || "") : String(originalText || "").length;
+    if (Size && Size.isLargeJSON(bytes)) {
+      state.expanded = new Set(["0"]);
+    } else if (state.root) {
+      const ids = (globalThis.DotJSONTreeEdit && DotJSONTreeEdit.descendantIds)
+        ? DotJSONTreeEdit.descendantIds(state.root, "0")
+        : ["0"];
+      state.expanded = new Set(ids);
+    } else {
+      state.expanded = new Set(["0"]);
+    }
+    persistExpandedToDoc();
   }
 
   function refreshTree() {
@@ -1101,8 +1247,13 @@
       return;
     }
 
-    state.root = built.root;
-    if (!state.expanded.has("0")) state.expanded.add("0");
+        state.root = built.root;
+    if (pendingExpansionText != null) {
+      applyDefaultExpansionForText(pendingExpansionText);
+      pendingExpansionText = null;
+    } else {
+      persistExpandedToDoc();
+    } if (!state.expanded.has("0")) state.expanded.add("0");
     renderTree();
     applySearch(els.treeSearch.value, { silent: true });
     updateJsonlChrome();
@@ -1179,6 +1330,7 @@
   function toggleExpand(id) {
     if (state.expanded.has(id)) state.expanded.delete(id);
     else state.expanded.add(id);
+    persistExpandedToDoc();
     renderTree();
   }
 
@@ -1223,31 +1375,93 @@
     renderTree();
   }
 
+  function findToggleOn(id) {
+    const el = document.getElementById(id);
+    return !!(el && el.classList.contains("is-on"));
+  }
+
   function collectEditorOffsets(text, query) {
+    // returns [{start,end}, ...]
     const offsets = [];
     if (!query) return offsets;
-    let from = 0;
-    while (from <= text.length) {
-      const idx = text.indexOf(query, from);
-      if (idx === -1) break;
-      offsets.push(idx);
-      from = idx + query.length;
-      if (query.length === 0) break;
+    const matchCase = findToggleOn("find-case");
+    const wholeWord = findToggleOn("find-word");
+    const useRegex = findToggleOn("find-regex");
+    const inSelection = findToggleOn("find-selection");
+    let scopes = [{ start: 0, end: text.length }];
+    if (inSelection) {
+      let scope = state.editorFindSelectionScope;
+      if (!scope || scope.end <= scope.start) {
+        const a = els.editor.selectionStart;
+        const b = els.editor.selectionEnd;
+        if (b > a) scope = { start: a, end: b };
+      }
+      if (scope && scope.end > scope.start) {
+        scopes = [{ start: scope.start, end: scope.end }];
+      } else {
+        state.editorFindSelectionScope = null;
+        const btn = document.getElementById("find-selection");
+        if (btn) btn.classList.remove("is-on");
+      }
     }
+    function isWordChar(ch) {
+      return /[A-Za-z0-9_]/.test(ch);
+    }
+    function pushMatch(start, end) {
+      if (end <= start) return;
+      if (wholeWord && !useRegex) {
+        const before = start === 0 ? "" : text[start - 1];
+        const after = end >= text.length ? "" : text[end];
+        if ((before && isWordChar(before)) || (after && isWordChar(after))) return;
+      }
+      offsets.push({ start: start, end: end });
+    }
+    scopes.forEach(function (scope) {
+      const slice = text.slice(scope.start, scope.end);
+      if (useRegex) {
+        let pattern = query;
+        if (wholeWord) pattern = "\\b(?:" + query + ")\\b";
+        let re;
+        try {
+          re = new RegExp(pattern, matchCase ? "g" : "gi");
+        } catch (_e) {
+          return;
+        }
+        let m;
+        while ((m = re.exec(slice))) {
+          if (!m[0].length) { re.lastIndex += 1; continue; }
+          pushMatch(scope.start + m.index, scope.start + m.index + m[0].length);
+          const stored = offsets[offsets.length - 1];
+          if (stored && stored.start === scope.start + m.index) {
+            stored.groups = Array.prototype.map.call(m, function (group) {
+              return group == null ? "" : String(group);
+            });
+          }
+          if (m.index === re.lastIndex) re.lastIndex += 1;
+        }
+        return;
+      }
+      const hay = matchCase ? slice : slice.toLowerCase();
+      const needle = matchCase ? query : query.toLowerCase();
+      let from = 0;
+      while (from <= hay.length) {
+        const idx = hay.indexOf(needle, from);
+        if (idx === -1) break;
+        pushMatch(scope.start + idx, scope.start + idx + query.length);
+        from = idx + Math.max(query.length, 1);
+      }
+    });
     return offsets;
   }
 
   function updateEditorSearchCount() {
-    const query = els.editorSearch.value;
-    if (!query) {
-      els.editorSearchCount.textContent = "";
-      return;
-    }
-    if (!state.editorMatches.length) {
-      els.editorSearchCount.textContent = "0/0";
-      return;
-    }
-    els.editorSearchCount.textContent = `${state.editorMatchIndex + 1}/${state.editorMatches.length}`;
+    const el = editorSearchCountEl();
+    if (!el) return;
+    const query = editorSearchValue();
+    if (!query) { el.textContent = ""; el.classList.remove("is-empty"); return; }
+    if (!state.editorMatches.length) { el.textContent = "No results"; el.classList.add("is-empty"); return; }
+    el.textContent = (state.editorMatchIndex + 1) + " of " + state.editorMatches.length;
+    el.classList.remove("is-empty");
   }
 
   function scrollEditorToOffset(offset) {
@@ -1310,7 +1524,7 @@
   function updateEditorHighlights() {
     if (!els.editorHighlight) return;
     const text = els.editor.value == null ? "" : String(els.editor.value);
-    const query = els.editorSearch.value == null ? "" : String(els.editorSearch.value);
+    const query = editorSearchValue() == null ? "" : String(editorSearchValue());
     if (!query || !state.editorMatches.length) {
       els.editorHighlight.textContent = text;
       syncEditorHighlightScroll();
@@ -1318,12 +1532,13 @@
     }
     const frag = document.createDocumentFragment();
     let cursor = 0;
-    state.editorMatches.forEach(function (start, i) {
+    state.editorMatches.forEach(function (match, i) {
+      const start = typeof match === "number" ? match : match.start;
+      const end = typeof match === "number" ? match + query.length : match.end;
       if (start < cursor) return;
       if (start > cursor) {
         frag.appendChild(document.createTextNode(text.slice(cursor, start)));
       }
-      const end = start + query.length;
       const mark = document.createElement("mark");
       if (i === state.editorMatchIndex) mark.className = "is-active";
       mark.textContent = text.slice(start, end);
@@ -1340,10 +1555,11 @@
 
   function selectEditorMatch(index, opts) {
     const options = opts || {};
-    const query = els.editorSearch.value;
-    const start = state.editorMatches[index];
-    if (start == null || !query) return;
-    const end = start + query.length;
+    const query = editorSearchValue();
+    const match = state.editorMatches[index];
+    if (match == null || !query) return;
+    const start = typeof match === "number" ? match : match.start;
+    const end = typeof match === "number" ? match + query.length : match.end;
     if (!options.keepSearchFocus) {
       els.editor.focus();
       try {
@@ -1379,7 +1595,7 @@
 
   function gotoEditorMatch(delta, opts) {
     const options = opts || {};
-    const query = els.editorSearch.value;
+    const query = editorSearchValue();
     if (!query) return;
     state.editorMatches = collectEditorOffsets(els.editor.value, query);
     if (!state.editorMatches.length) {
@@ -1429,7 +1645,7 @@
       }
     }
     try {
-      const indent = els.indent.value;
+      const indent = indentKeyOf(doc);
       let text = raw;
       let repaired = false;
       try {
@@ -1498,7 +1714,7 @@
   function toPythonEditor() {
     try {
       const doc = activeDoc();
-      const text = py.toPython(els.editor.value, doc ? doc.indentKey : els.indent.value);
+      const text = py.toPython(els.editor.value, indentKeyOf(doc));
       setEditorText(text, { immediate: true });
       markProgrammaticDirty();
       setStatus("已转为 Python", "ok");
@@ -1510,7 +1726,7 @@
   function toJSONEditor() {
     try {
       const doc = activeDoc();
-      const text = py.toJSON(els.editor.value, doc ? doc.indentKey : els.indent.value);
+      const text = py.toJSON(els.editor.value, indentKeyOf(doc));
       setEditorText(text, { immediate: true });
       markProgrammaticDirty();
       setStatus("已转为 JSON", "ok");
@@ -1518,6 +1734,50 @@
       setStatus(err.message || String(err), "error");
     }
   }
+
+  function openConvertResultTab(formatLabel, text) {
+    const srcIndex = ws.activeIndex;
+    const src = activeDoc();
+    if (!src) return false;
+    flushEditorToActiveDoc();
+    // 转换结果标签记下的缩进也跟设置走，不复制源文档自己的 indentKey。
+    const created = WS.openConvertedTab(ws, srcIndex, formatLabel, text, { indentKey: indentKeyOf(src) });
+    if (!created.ok) {
+      setStatus(created.error === "max tabs" ? "标签已达上限（20）" : "无法新建标签", "error");
+      return false;
+    }
+    bindActiveDocToEditor();
+    restoreSearchFromDoc(activeDoc());
+    renderTabs();
+    scheduleParse(true);
+    return true;
+  }
+
+  function convertEditor(kind) {
+    const FC = globalThis.DotJSONFormatConvert;
+    if (!FC) {
+      setStatus("转换模块未加载", "error");
+      return;
+    }
+    const doc = activeDoc();
+    const indentKey = indentKeyOf(doc);
+    const original = els.editor.value;
+    const labels = { xml: "XML", yaml: "YAML", toml: "TOML" };
+    try {
+      let text;
+      if (kind === "xml") text = FC.toXML(original, indentKey);
+      else if (kind === "yaml") text = FC.toYAML(original, indentKey);
+      else if (kind === "toml") text = FC.toTOML(original);
+      else throw new Error("未知转换类型");
+      const label = labels[kind];
+      if (!label) throw new Error("未知转换类型");
+      if (!openConvertResultTab(label, text)) return;
+      setStatus("已转换", "ok");
+    } catch (err) {
+      setStatus((err && err.message) || "转换失败", "error");
+    }
+  }
+
 
   function maybeFormatText(raw, indentKey) {
     if (!prefs.autoFormat) return { text: raw, formatted: false, repaired: false };
@@ -1553,9 +1813,16 @@
     const canEnterJsonl =
       looksLikeJsonl(pasted) && !before.trim() && !after.trim();
 
+    const PasteExp = globalThis.DotJSONPasteExpansion;
+    const isFullDocument =
+      replaceAll ||
+      (PasteExp &&
+        typeof PasteExp.isFullDocumentPaste === "function" &&
+        PasteExp.isFullDocumentPaste(els.editor.value, start, end));
+
     if (canEnterJsonl) {
       if (doc && doc.jsonlMode) clearJsonlMode(doc);
-      enterJsonlMode(pasted, { silent: false });
+      enterJsonlMode(pasted, { silent: false, judgeExpansion: true });
       markProgrammaticDirty();
       schedulePersistSession();
       setStatus("已粘贴并按 JSONL 浏览", "ok");
@@ -1563,6 +1830,8 @@
     }
 
     if (doc && doc.jsonlMode) {
+      // 当前条整份替换时，按粘贴原文（格式化前）重新决定展开。
+      if (isFullDocument) pendingExpansionText = pasted;
       const recordText = merged;
       els.editor.value = recordText;
       updateEditorLineNumbers();
@@ -1574,7 +1843,7 @@
       syncJsonlDraftToDoc();
       if (prefs.autoFormat) {
         try {
-          const pretty = core.format(els.editor.value, els.indent.value);
+          const pretty = core.format(els.editor.value, indentKeyOf(doc));
           els.editor.value = pretty;
           updateEditorLineNumbers();
           syncJsonlDraftToDoc();
@@ -1596,7 +1865,9 @@
       return true;
     }
 
-    const result = maybeFormatText(merged, els.indent.value);
+    // 整份替换（工具栏或选区覆盖全文/空文档）：按格式化前原文判断展开。
+    if (isFullDocument) pendingExpansionText = pasted;
+    const result = maybeFormatText(merged, indentKeyOf(doc));
     setEditorText(result.text, { immediate: true });
     markProgrammaticDirty();
     if (result.formatted) {
@@ -1641,7 +1912,7 @@
     updateEditorLineNumbers();
     scheduleParse(false);
     schedulePersistSession();
-    if (els.editorSearch.value) applyEditorSearch(els.editorSearch.value, { silent: true });
+    if (editorSearchValue()) applyEditorSearch(editorSearchValue(), { silent: true });
     else updateEditorHighlights();
   });
 
@@ -1660,8 +1931,9 @@
   els.editor.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
       event.preventDefault();
-      els.editorSearch.focus();
-      els.editorSearch.select();
+      showEditorFindBar();
+      const fi = document.getElementById("find-input");
+      if (fi) { fi.focus(); fi.select(); }
       return;
     }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -1670,48 +1942,252 @@
     }
   });
 
-  els.editorSearch.addEventListener("input", () => {
-    clearTimeout(state.editorSearchTimer);
-    state.editorSearchTimer = setTimeout(() => {
-      saveSearchToDoc(activeDoc());
-      applyEditorSearch(els.editorSearch.value, { silent: true });
-      state.editorSearchApplied = els.editorSearch.value;
-    }, 120);
-  });
-
-  els.editorSearch.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      const q = els.editorSearch.value;
-      if (!q) return;
-      if (!state.editorMatches.length || state.editorSearchApplied !== q) {
-        applyEditorSearch(q, { silent: true });
-        state.editorSearchApplied = q;
-        if (state.editorMatches.length) {
-          state.editorMatchIndex = event.shiftKey ? state.editorMatches.length - 1 : 0;
-          selectEditorMatch(state.editorMatchIndex, { keepSearchFocus: true });
-          updateEditorSearchCount();
+  (function bindEditorFindBar() {
+    const findBar = document.getElementById("editor-find-bar");
+    if (findBar) {
+      findBar.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          hideEditorFindBar();
+          event.preventDefault();
+          event.stopPropagation();
         }
-      } else {
-        gotoEditorMatch(event.shiftKey ? -1 : 1, { keepSearchFocus: true });
-      }
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      els.editor.focus();
+      });
     }
-  });
+    const findInput = document.getElementById("find-input");
+    if (findInput) {
+      findInput.addEventListener("input", function () {
+        clearTimeout(state.editorSearchTimer);
+        state.editorSearchTimer = setTimeout(function () {
+          applyEditorSearch(editorSearchValue(), { silent: true });
+          state.editorSearchApplied = editorSearchValue();
+        }, 120);
+      });
+      findInput.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") { hideEditorFindBar(); event.preventDefault(); return; }
+        if (event.key === "ArrowUp") {
+          stepEditorFindHistory(-1);
+          event.preventDefault();
+          return;
+        }
+        if (event.key === "ArrowDown") {
+          stepEditorFindHistory(1);
+          event.preventDefault();
+          return;
+        }
+        if (event.key === "Enter") {
+          const q = editorSearchValue();
+          pushEditorFindHistory(q);
+          if (!q) {
+            event.preventDefault();
+            return;
+          }
+          const focusOpts = { keepSearchFocus: true };
+          if (!state.editorMatches.length || state.editorSearchApplied !== q) {
+            applyEditorSearch(q, { silent: true });
+            state.editorSearchApplied = q;
+            if (state.editorMatches.length) {
+              state.editorMatchIndex = event.shiftKey ? state.editorMatches.length - 1 : 0;
+              selectEditorMatch(state.editorMatchIndex, focusOpts);
+              updateEditorSearchCount();
+            }
+          } else {
+            gotoEditorMatch(event.shiftKey ? -1 : 1, focusOpts);
+          }
+          event.preventDefault();
+        }
+      });
+    }
+    function on(id, fn) { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); }
+    on("find-close", hideEditorFindBar);
+    on("find-prev", function () { gotoEditorMatch(-1, { keepSearchFocus: true }); });
+    on("find-next", function () { gotoEditorMatch(1, { keepSearchFocus: true }); });
+    on("find-toggle-replace", function () {
+      const bar = document.getElementById("editor-find-bar");
+      if (!bar) return;
+      bar.classList.toggle("is-replace-open");
+      syncFindBarReplaceChrome();
+    });
+    function toggle(id) { const el = document.getElementById(id); if (el) el.classList.toggle("is-on"); applyEditorSearch(editorSearchValue(), { silent: true }); }
+    on("find-case", function () { toggle("find-case"); });
+    on("find-word", function () { toggle("find-word"); });
+    on("find-regex", function () { toggle("find-regex"); });
+    on("find-selection", function () {
+      const el = document.getElementById("find-selection");
+      if (!el) return;
+      const turningOn = !el.classList.contains("is-on");
+      el.classList.toggle("is-on");
+      if (turningOn) {
+        const a = els.editor.selectionStart;
+        const b = els.editor.selectionEnd;
+        state.editorFindSelectionScope = b > a ? { start: a, end: b } : null;
+      } else {
+        state.editorFindSelectionScope = null;
+      }
+      applyEditorSearch(editorSearchValue(), { silent: true });
+    });
+    on("find-preserve", function () { const el = document.getElementById("find-preserve"); if (el) el.classList.toggle("is-on"); });
+    on("find-replace-one", function () { replaceEditorMatch(false); });
+    on("find-replace-all", function () { replaceEditorMatch(true); });
+  })();
 
-  document.getElementById("editor-search-prev").addEventListener("click", () => {
-    gotoEditorMatch(-1, { keepSearchFocus: true });
-  });
-  document.getElementById("editor-search-next").addEventListener("click", () => {
-    gotoEditorMatch(1, { keepSearchFocus: true });
-  });
+  function adjustEditorFindScopeForReplace(editStart, editEnd, replacementLength) {
+    const FindScope = window.DotJSONEditorFindScope;
+    if (!findToggleOn("find-selection") || !state.editorFindSelectionScope || !FindScope) return;
+    state.editorFindSelectionScope = FindScope.adjustScopeForReplacement(
+      state.editorFindSelectionScope,
+      editStart,
+      editEnd,
+      replacementLength
+    );
+  }
+
+
+  function parseReplaceString(replaceString) {
+    const chars = Array.from(replaceString);
+    const tokens = [];
+    let buffer = "";
+    function flush() {
+      if (buffer) {
+        tokens.push({ type: "text", value: buffer });
+        buffer = "";
+      }
+    }
+    let i = 0;
+    while (i < chars.length) {
+      const ch = chars[i];
+      if (ch !== "$") {
+        buffer += ch;
+        i += 1;
+        continue;
+      }
+      const next = i + 1 < chars.length ? chars[i + 1] : null;
+      if (next === "$") {
+        buffer += "$";
+        i += 2;
+        continue;
+      }
+      if (next === "&" || next === "0") {
+        flush();
+        tokens.push({ type: "group", index: 0 });
+        i += 2;
+        continue;
+      }
+      if (next && next >= "1" && next <= "9") {
+        let index = Number(next);
+        i += 2;
+        if (i < chars.length && chars[i] >= "0" && chars[i] <= "9") {
+          index = index * 10 + Number(chars[i]);
+          i += 1;
+        }
+        flush();
+        tokens.push({ type: "group", index: index });
+        continue;
+      }
+      buffer += "$";
+      i += 1;
+    }
+    flush();
+    return tokens;
+  }
+
+  function substituteGroup(groups, index) {
+    if (!groups) return "";
+    if (index === 0) return groups[0] || "";
+    let remainder = "";
+    let n = index;
+    while (n > 0) {
+      if (n < groups.length) return groups[n] + remainder;
+      remainder = String(n % 10) + remainder;
+      n = Math.floor(n / 10);
+    }
+    return "$" + remainder;
+  }
+
+  function regexReplacement(template, match, original, useRegex, preserve, preserveCase) {
+    if (!useRegex) return preserve ? preserveCase(template, original) : template;
+    const tokens = parseReplaceString(template);
+    const groups = match && match.groups && match.groups.length ? match.groups : [original];
+    const isStatic = tokens.every(function (token) { return token.type === "text"; });
+    if (isStatic) {
+      const staticValue = tokens.map(function (token) { return token.value; }).join("");
+      return preserve ? preserveCase(staticValue, original) : staticValue;
+    }
+    return tokens.map(function (token) {
+      return token.type === "text" ? token.value : substituteGroup(groups, token.index);
+    }).join("");
+  }
+
+  function replaceEditorMatch(all) {
+    const replacementText = ((document.getElementById("replace-input") || {}).value) || "";
+    if (!state.editorMatches.length) return;
+    const preserve = findToggleOn("find-preserve");
+    function preserveCase(template, original) {
+      if (original && original === original.toUpperCase() && original !== original.toLowerCase()) return template.toUpperCase();
+      if (original === String(original).toLowerCase()) return template.toLowerCase();
+      if (original && original[0] === original[0].toUpperCase() && original.slice(1) === original.slice(1).toLowerCase()) {
+        return template ? template[0].toUpperCase() + template.slice(1).toLowerCase() : template;
+      }
+      return template;
+    }
+    let text = els.editor.value;
+    const matches = state.editorMatches.slice();
+    if (all) {
+      for (let i = matches.length - 1; i >= 0; i -= 1) {
+        const m = matches[i];
+        const start = typeof m === "number" ? m : m.start;
+        const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
+        const original = text.slice(start, end);
+        const rep = regexReplacement(replacementText, m, original, findToggleOn("find-regex"), preserve, preserveCase);
+        adjustEditorFindScopeForReplace(start, end, rep.length);
+        text = text.slice(0, start) + rep + text.slice(end);
+      }
+    } else {
+      const idx = state.editorMatchIndex >= 0 ? state.editorMatchIndex : 0;
+      const m = matches[idx];
+      if (!m) return;
+      const start = typeof m === "number" ? m : m.start;
+      const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
+      const original = text.slice(start, end);
+      const rep = regexReplacement(replacementText, m, original, findToggleOn("find-regex"), preserve, preserveCase);
+      adjustEditorFindScopeForReplace(start, end, rep.length);
+      text = text.slice(0, start) + rep + text.slice(end);
+    }
+    setEditorText(text, { immediate: true });
+    markProgrammaticDirty();
+    applyEditorSearch(editorSearchValue(), { silent: true });
+  }
+
+  // editor-search prev/next removed in v1.1.8
 
   document.getElementById("btn-format").addEventListener("click", formatEditor);
   document.getElementById("btn-minify").addEventListener("click", minifyEditor);
-  document.getElementById("btn-to-python").addEventListener("click", toPythonEditor);
-  document.getElementById("btn-to-json").addEventListener("click", toJSONEditor);
+  (function bindConvertDropdown() {
+    const btn = document.getElementById("btn-convert");
+    const menu = document.getElementById("convert-menu");
+    if (!btn || !menu) return;
+    btn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      const open = menu.hidden;
+      menu.hidden = !open;
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    document.addEventListener("click", function () {
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+    });
+    menu.addEventListener("click", function (ev) {
+      const li = ev.target.closest("[data-convert]");
+      if (!li) return;
+      const kind = li.getAttribute("data-convert");
+      menu.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      if (kind === "json") toJSONEditor();
+      else if (kind === "python") toPythonEditor();
+      else if (kind === "xml") convertEditor("xml");
+      else if (kind === "yaml") convertEditor("yaml");
+      else if (kind === "toml") convertEditor("toml");
+    });
+  })();
   document.getElementById("btn-clear").addEventListener("click", () => {
     flushEditorToActiveDoc();
     const doc = activeDoc();
@@ -1908,10 +2384,8 @@
         return false;
       }
     }
-    const indentKey =
-      state.diffExternal === true
-        ? "fourSpaces"
-        : (ws.tabs[leftIndex] && ws.tabs[leftIndex].indentKey) || els.indent.value || "fourSpaces";
+    // 对比展示的格式化文本也用设置里的缩进。外部对比以前写死 4 空格。
+    const indentKey = indentKeyOf(ws.tabs[leftIndex]);
     try {
       const result = Diff.compare(leftText, rightText, indentKey);
       state.diffCompare = result;
@@ -1954,7 +2428,7 @@
       doc.jsonlMode = null;
       if (tabIndex === ws.activeIndex) updateJsonlChrome();
     }
-    const indentKey = (doc && doc.indentKey) || els.indent.value || "fourSpaces";
+    const indentKey = indentKeyOf(doc);
     const text = core.format(JSON.stringify(value), indentKey);
     Doc.setText(doc, text, { markDirty: true });
     if (tabIndex === ws.activeIndex) {
@@ -2191,7 +2665,7 @@
         filePath,
         fileName: resolvedName,
         rawText: content,
-        indentKey: els.indent.value,
+        indentKey: indentKeyForOpen(filePath),
       });
       if (!result.ok) return result;
       const doc = WS.activeDoc(ws);
@@ -2206,7 +2680,7 @@
           if (wasDirty) Doc.markDirty(doc);
         }
       } else {
-        enterJsonlMode(content, { markSaved: true, silent: true });
+        enterJsonlMode(content, { markSaved: true, silent: true, judgeExpansion: true });
       }
       rememberRecent(filePath);
       return result;
@@ -2216,11 +2690,11 @@
         filePath,
         fileName: resolvedName,
         rawText: content,
-        indentKey: els.indent.value,
+        indentKey: indentKeyForOpen(filePath),
       });
       if (!result.ok) return result;
       if (!(result.reused && !result.refreshed)) {
-        enterJsonlMode(content, { markSaved: true, silent: true });
+        enterJsonlMode(content, { markSaved: true, silent: true, judgeExpansion: true });
       } else {
         const doc = WS.activeDoc(ws);
         if (doc && !doc.jsonlMode) {
@@ -2235,12 +2709,14 @@
       rememberRecent(filePath);
       return result;
     }
-    const formatted = maybeFormatText(content, els.indent.value);
+    pendingExpansionText = content;
+    const indentKey = indentKeyForOpen(filePath);
+    const formatted = maybeFormatText(content, indentKey);
     const result = WS.openPath(ws, {
       filePath,
       fileName: resolvedName,
       rawText: formatted.text,
-      indentKey: els.indent.value,
+      indentKey: indentKey,
     });
     if (!result.ok) return result;
     const doc = activeDoc();
@@ -2326,7 +2802,6 @@
       Doc.markSaved(doc);
     }
     rememberRecent(saved);
-    syncFileLabel();
     updateDirtyMark();
   }
 
@@ -2464,13 +2939,6 @@
   document.getElementById("btn-save-as").addEventListener("click", saveDocumentAs);
   document.getElementById("btn-export").addEventListener("click", exportJsonViaDialog);
 
-  els.indent.addEventListener("change", () => {
-    const doc = activeDoc();
-    if (doc) Doc.setIndent(doc, els.indent.value);
-    if (!els.editor.value.trim()) return;
-    formatEditor();
-  });
-
   els.treeSearch.addEventListener("input", () => {
     clearTimeout(state.searchTimer);
     state.searchTimer = setTimeout(() => {
@@ -2569,6 +3037,7 @@
     } else if (action === "expand-all") {
       if (!state.root) return;
       treeEdit.descendantIds(state.root, node.id).forEach((id) => state.expanded.add(id));
+      persistExpandedToDoc();
       renderTree();
       setStatus("已全部展开", "ok");
     } else if (action === "collapse-all") {
@@ -2581,6 +3050,34 @@
       if (!state.expanded.has("0")) state.expanded.add("0");
       renderTree();
       setStatus("已全部收起", "ok");
+    } else if (action === "unwrap-node") {
+      const treeEdit = globalThis.DotJSONTreeEdit;
+      if (!treeEdit || !state.root || !state.contextNodeId) return;
+      const result = treeEdit.unwrapNodeById(state.root, state.contextNodeId);
+      if (!result.ok) {
+        const map = {
+          noChildren: "没有子节点，无法 Unwrap。",
+          rootAlreadyList: "根节点已经是列表。",
+          arrayItem: "数组项不能 Unwrap。",
+          arrayNode: "数组节点不能 Unwrap。",
+          missing: "找不到该节点。"
+        };
+        let msg = map[result.error] || "无法 Unwrap。";
+        if (String(result.error || "").indexOf("keyConflict:") === 0) {
+          msg = "键名冲突：" + String(result.error).slice("keyConflict:".length);
+        }
+        setStatus(msg, "error");
+        return;
+      }
+      try {
+        const indentKey = indentKeyOf(activeDoc());
+        const text = core.format(JSON.stringify(result.value), indentKey);
+        setEditorText(text, { immediate: true });
+        markProgrammaticDirty();
+        setStatus("已 Unwrap Node", "ok");
+      } catch (err) {
+        setStatus(err.message || String(err), "error");
+      }
     } else if (action === "delete-node") {
       if (!state.root) return;
       if (node.id === "0" || node.id === state.root.id) {
@@ -2597,7 +3094,7 @@
         return;
       }
       try {
-        const text = core.format(JSON.stringify(result.value), els.indent.value);
+        const text = core.format(JSON.stringify(result.value), indentKeyOf(activeDoc()));
         setEditorText(text, { immediate: true });
         markProgrammaticDirty();
         if (state.selectedId === node.id) state.selectedId = null;
@@ -2668,8 +3165,7 @@
         }
         Pref.applyToNewDoc(WS.activeDoc(ws), prefs);
       }
-      const indentKey = (WS.activeDoc(ws) && WS.activeDoc(ws).indentKey) || prefs.defaultIndent;
-      els.indent.value = indentKey;
+      const indentKey = indentKeyOf(WS.activeDoc(ws));
       const result = maybeFormatText(payload, indentKey);
       setEditorText(result.text, { clearFile: true, immediate: true });
       syncDiffPanelAfterTabsChange();

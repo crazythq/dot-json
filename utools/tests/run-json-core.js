@@ -31,8 +31,8 @@ function assertThrows(fn, name) {
 // —— format / minify（对照 mac JSONFormatterTests 语义）——
 assertEqual(
   core.format('{"b":1,"a":2}', "twoSpaces"),
-  '{\n  "a": 2,\n  "b": 1\n}',
-  "format sorts keys with twoSpaces"
+  '{\n  "b": 1,\n  "a": 2\n}',
+  "format keeps source key order with twoSpaces"
 );
 
 assertEqual(

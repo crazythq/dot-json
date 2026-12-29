@@ -18,7 +18,14 @@ let package = Package(
             name: "DotJSON",
             dependencies: ["DotJSONCore"],
             path: "Sources/DotJSON",
-            resources: [.process("Resources")]
+            resources: [
+                .copy("Resources/Codicons"),
+                .process("Resources/en.lproj"),
+                .process("Resources/zh-Hans.lproj"),
+                .process("Resources/AppIcon.icns"),
+                .process("Resources/AppIcon.iconset"),
+                .process("Resources/AppIcon-master.png"),
+            ]
         ),
         .testTarget(
             name: "DotJSONTests",

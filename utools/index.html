@@ -9,35 +9,39 @@
 <body>
   <div id="app">
     <header class="toolbar" role="toolbar">
-      <div class="toolbar-group">
-        <label class="indent-label" title="缩进">
-          缩进
-          <select id="indent-select" aria-label="缩进">
-            <option value="twoSpaces">2 spaces</option>
-            <option value="fourSpaces" selected>4 spaces</option>
-            <option value="tab">Tab</option>
-          </select>
-        </label>
-        <button type="button" id="btn-format" title="格式化 JSON（无效时会尝试修复）">格式化</button>
-        <button type="button" id="btn-minify" title="压缩 JSON">压缩</button>
-        <button type="button" id="btn-to-python" title="转为 Python 字面量">转 Python</button>
-        <button type="button" id="btn-to-json" title="转为标准 JSON">转 JSON</button>
+      <div class="toolbar-row toolbar-row-edit">
+        <div class="toolbar-group">
+          <button type="button" id="btn-format" title="格式化 JSON（无效时会尝试修复）">格式化</button>
+          <button type="button" id="btn-minify" title="压缩 JSON">压缩</button>
+          <div class="convert-dropdown" id="convert-dropdown">
+            <button type="button" id="btn-convert" title="转换" aria-haspopup="true" aria-expanded="false">转换</button>
+            <ul id="convert-menu" class="convert-menu" hidden>
+              <li data-convert="json">转 JSON</li>
+              <li data-convert="python">转 Python</li>
+              <li data-convert="xml">转 XML</li>
+              <li data-convert="yaml">转 YAML</li>
+              <li data-convert="toml">转 TOML</li>
+            </ul>
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" id="btn-clear" title="清空">清空</button>
+          <button type="button" id="btn-paste" title="从剪贴板粘贴并尝试格式化">粘贴</button>
+          <button type="button" id="btn-copy" title="复制全文">复制</button>
+          <button type="button" id="btn-diff" title="JSON 对比">对比</button>
+        </div>
       </div>
-      <div class="toolbar-group">
-        <button type="button" id="btn-clear" title="清空">清空</button>
-        <button type="button" id="btn-paste" title="从剪贴板粘贴并尝试格式化">粘贴</button>
-        <button type="button" id="btn-copy" title="复制全文">复制</button>
-        <button type="button" id="btn-diff" title="JSON 对比">对比</button>
+      <div class="toolbar-row toolbar-row-files">
+        <div class="toolbar-group">
+          <button type="button" id="btn-open" title="打开文件">打开</button>
+          <button type="button" id="btn-recent" title="最近文件">最近</button>
+          <button type="button" id="btn-save" title="保存">保存</button>
+          <button type="button" id="btn-save-as" title="另存为">另存为</button>
+          <button type="button" id="btn-export" title="导出到文件">导出</button>
+          <button type="button" id="btn-settings" title="设置">设置</button>
+        </div>
+        <div class="status" id="status" aria-live="polite">就绪</div>
       </div>
-      <div class="toolbar-group">
-        <button type="button" id="btn-open" title="打开文件">打开</button>
-        <button type="button" id="btn-recent" title="最近文件">最近</button>
-        <button type="button" id="btn-save" title="保存">保存</button>
-        <button type="button" id="btn-save-as" title="另存为">另存为</button>
-        <button type="button" id="btn-export" title="导出到文件">导出</button>
-        <button type="button" id="btn-settings" title="设置">设置</button>
-      </div>
-      <div class="status" id="status" aria-live="polite">就绪</div>
     </header>
 
     <div id="tab-bar" class="tab-bar" role="tablist" aria-label="文档标签">
@@ -49,21 +53,8 @@
       <section class="pane pane-editor" aria-label="文本编辑">
         <div class="pane-header editor-header">
           <span>文本</span>
-          <span class="file-meta">
-            <span id="dirty-mark" class="dirty-mark" hidden>•</span>
-            <span id="file-label" class="file-label"></span>
-          </span>
-          <div class="editor-search" id="editor-search-bar">
-            <input
-              id="editor-search"
-              type="search"
-              placeholder="查找"
-              autocomplete="off"
-            />
-            <button type="button" id="editor-search-prev" title="上一个">↑</button>
-            <button type="button" id="editor-search-next" title="下一个">↓</button>
-            <span id="editor-search-count" class="search-count"></span>
-          </div>
+          <!-- v1.1.8: 文本栏标题右侧的未保存红点已去掉；未保存标记只留在标签上。 -->
+          <!-- v1.1.8: 常驻查找框已移除，改用浮层查找条 -->
         </div>
         <div id="jsonl-bar" class="jsonl-bar" hidden>
           <div id="jsonl-browse-controls" class="jsonl-browse-controls">
@@ -78,6 +69,42 @@
           </div>
         </div>
         <div class="editor-shell">
+          <div class="editor-find-slot">
+            <div id="editor-find-bar" class="editor-find-bar" hidden>
+              <div class="editor-find-grid">
+                <button type="button" id="find-toggle-replace" class="find-expand" aria-label="展开替换"><img class="find-codicon find-expand-codicon" src="assets/codicons/chevron-right.svg" width="16" height="16" alt="" /></button>
+                <div class="editor-find-body">
+                  <div class="find-field-cluster">
+                    <input id="find-input" type="text" placeholder="Find (↑↓ for history)" autocomplete="off" spellcheck="false" />
+                    <div class="find-inline-toggles" aria-hidden="false">
+                      <button type="button" id="find-case" class="find-inline-toggle" title="区分大小写 (⌥⌘C)">Aa</button>
+                      <button type="button" id="find-word" class="find-inline-toggle find-word-toggle" title="全字匹配 (⌥⌘W)">ab</button>
+                      <button type="button" id="find-regex" class="find-inline-toggle" title="使用正则表达式 (⌥⌘R)">.*</button>
+                    </div>
+                  </div>
+                  <span id="find-count" class="find-count"></span>
+                  <div class="find-toolbar-actions find-toolbar-find">
+                    <button type="button" id="find-prev" class="find-icon-btn" title="上一个 (⇧↩)"><img class="find-codicon" src="assets/codicons/arrow-up.svg" width="16" height="16" alt="" /></button>
+                    <button type="button" id="find-next" class="find-icon-btn" title="下一个 (↩)"><img class="find-codicon" src="assets/codicons/arrow-down.svg" width="16" height="16" alt="" /></button>
+                    <button type="button" id="find-selection" class="find-icon-btn find-inline-toggle" title="在选定内容中查找"><img class="find-codicon" src="assets/codicons/list-selection.svg" width="16" height="16" alt="" /></button>
+                    <button type="button" id="find-close" class="find-icon-btn" title="关闭 (Esc)"><img class="find-codicon" src="assets/codicons/close.svg" width="16" height="16" alt="" /></button>
+                  </div>
+                  <div class="replace-field-cluster editor-replace-cell">
+                    <input id="replace-input" type="text" placeholder="Replace" autocomplete="off" spellcheck="false" />
+                    <div class="find-inline-toggles">
+                      <button type="button" id="find-preserve" class="find-inline-toggle" title="保留大小写 (⌥⌘P)">AB</button>
+                    </div>
+                  </div>
+                  <div class="find-toolbar-actions find-toolbar-replace editor-replace-cell">
+                    <button type="button" id="find-replace-one" class="find-icon-btn" title="替换 (↩)"><img class="find-codicon" src="assets/codicons/replace.svg" width="16" height="16" alt="" /></button>
+                    <button type="button" id="find-replace-all" class="find-icon-btn" title="全部替换 (⌘↩)"><img class="find-codicon" src="assets/codicons/replace-all.svg" width="16" height="16" alt="" /></button>
+                  </div>
+                  <span class="find-toolbar-trail editor-replace-cell" aria-hidden="true"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="editor-workspace">
           <div id="editor-gutter" class="editor-gutter" aria-hidden="true"></div>
           <div class="editor-main">
             <pre id="editor-highlight" class="editor-highlight" aria-hidden="true"></pre>
@@ -88,6 +115,7 @@
               autocapitalize="off"
               placeholder='粘贴或输入 JSON，例如 {"hello": "world"}'
             ></textarea>
+          </div>
           </div>
         </div>
       </section>
@@ -123,6 +151,7 @@
     <li data-action="copy-path">Copy JSON Path</li>
     <li data-action="expand-all">Expand All</li>
     <li data-action="collapse-all">Collapse All</li>
+    <li data-action="unwrap-node">Unwrap Node</li>
     <li data-action="delete-node">Delete Node</li>
   </ul>
 
@@ -149,7 +178,7 @@
           <option value="tab">Tab</option>
         </select>
       </label>
-      <p class="settings-hint">仅影响新建标签，不改变已打开文档。</p>
+      <p class="settings-hint">格式化、转换等写回都使用这里的缩进，已打开的文档也一样。</p>
       <label class="settings-toggle">
         <input type="checkbox" id="settings-auto-format" checked />
         <span>自动格式化</span>
@@ -223,7 +252,12 @@
   <script src="lib/json-diff.js"></script>
   <script src="lib/jsonl.js"></script>
   <script src="lib/python-literal.js"></script>
+  <script src="lib/format-convert.js"></script>
+  <script src="lib/json-size.js"></script>
   <script src="lib/tree-edit.js"></script>
+  <script src="lib/find-history.js"></script>
+  <script src="lib/editor-find-scope.js"></script>
+  <script src="lib/paste-expansion.js"></script>
   <script src="state/document.js"></script>
   <script src="state/preferences.js"></script>
   <script src="state/workspace.js"></script>

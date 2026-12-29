@@ -232,6 +232,15 @@ struct TreeView: NSViewRepresentable {
 
             menu.addItem(.separator())
 
+            let unwrapItem = NSMenuItem(
+                title: "Unwrap Node",
+                action: #selector(unwrapContextNode),
+                keyEquivalent: ""
+            )
+            unwrapItem.target = self
+            // 不能执行时仍可点；真正失败时提示且不改正文。
+            menu.addItem(unwrapItem)
+
             let deleteItem = NSMenuItem(
                 title: "Delete Node",
                 action: #selector(deleteContextNode),
@@ -307,6 +316,7 @@ struct TreeView: NSViewRepresentable {
             let ids = tree.containerIDs(under: item.id)
             guard let liveItem = tree.item(for: item.id) else { return }
             expansionState.expandAll(in: ids)
+            editorViewModel?.treeExpansionState = expansionState
             isApplyingSystemExpansion = true
             defer { isApplyingSystemExpansion = false }
             outlineView.expandItem(liveItem, expandChildren: true)
@@ -326,6 +336,7 @@ struct TreeView: NSViewRepresentable {
             let ids = tree.containerIDs(under: item.id)
             guard let liveItem = tree.item(for: item.id) else { return }
             expansionState.collapseAll(in: ids)
+            editorViewModel?.treeExpansionState = expansionState
             isApplyingSystemExpansion = true
             defer { isApplyingSystemExpansion = false }
             outlineView.collapseItem(liveItem, collapseChildren: true)
@@ -333,6 +344,30 @@ struct TreeView: NSViewRepresentable {
         }
 
         /// 确认后删除右键节点及其子内容。
+        @objc private func unwrapContextNode() {
+            guard let item = contextMenuItem() else { return }
+            do {
+                try editorViewModel?.unwrapNode(at: item.id)
+            } catch {
+                presentUnwrapFailure(error)
+            }
+        }
+
+        /// Unwrap 不能执行时给出可见提示，不改正文。
+        private func presentUnwrapFailure(_ error: Error) {
+            let alert = NSAlert()
+            alert.alertStyle = .informational
+            alert.messageText = "Couldn't Unwrap Node"
+            alert.informativeText = error.localizedDescription
+            alert.addButton(withTitle: "OK")
+
+            if let window = outlineView?.window ?? NSApp.keyWindow {
+                alert.beginSheetModal(for: window)
+            } else {
+                alert.runModal()
+            }
+        }
+
         @objc private func deleteContextNode() {
             guard let item = contextMenuItem(),
                   TreeContextMenuValidation.allowsDelete(for: item),
@@ -354,6 +389,9 @@ struct TreeView: NSViewRepresentable {
             switch menuItem.action {
             case #selector(expandAllUnderContext), #selector(collapseAllUnderContext):
                 return TreeContextMenuValidation.allowsExpandCollapse(for: item)
+            case #selector(unwrapContextNode):
+                // 需求：不能执行时仍可点。
+                return true
             case #selector(deleteContextNode):
                 return TreeContextMenuValidation.allowsDelete(for: item)
             default:
@@ -421,6 +459,7 @@ struct TreeView: NSViewRepresentable {
                     lastActiveTreeSearchIndex = 0
                     lastTreeSearchQuery = ""
                     expansionState = TreeExpansionState()
+                    viewModel.treeExpansionState = expansionState
                     lastAppliedExpandedIDs = []
                     cachedContentWidth = 0
                     outlineView?.reloadData()
@@ -440,11 +479,25 @@ struct TreeView: NSViewRepresentable {
                 lastTreeSearchMatches = []
                 lastActiveTreeSearchIndex = 0
                 lastTreeSearchQuery = ""
-                expansionState = TreeExpansionState()
+                // 从文档取出展开状态；切标签时各自保留。
+                expansionState = viewModel.treeExpansionState
+                if let byteCount = viewModel.consumePendingDefaultExpansionByteCount() {
+                    // 新打开或整份粘贴：按原文字节数决定默认展开。
+                    expansionState = TreeExpansionState()
+                    if JSONSize.isLargeJSON(utf8ByteCount: byteCount) {
+                        expansionState.recordUserExpanded(.root)
+                    } else {
+                        expansionState.expandAll(in: tree.containerIDs(under: .root))
+                    }
+                } else if expansionState.effectiveExpandedIDs.isEmpty {
+                    // 无待处理策略且尚无展开记录时，至少展开根，保证树可点开。
+                    expansionState.recordUserExpanded(.root)
+                }
+                // 改正文：不重置，保留手动收起/展开。
                 lastAppliedExpandedIDs = []
-                expansionState.recordUserExpanded(.root)
                 outlineView?.reloadData()
                 applyEffectiveExpansion(tree: tree)
+                viewModel.treeExpansionState = expansionState
                 remeasureColumnContentWidth()
             }
 
@@ -577,6 +630,7 @@ struct TreeView: NSViewRepresentable {
             if !isApplyingSystemExpansion {
                 expansionState.recordUserExpanded(item.id)
                 lastAppliedExpandedIDs.insert(item.id)
+                editorViewModel?.treeExpansionState = expansionState
             }
             widenColumnForExpandedItem(item)
         }
@@ -589,6 +643,7 @@ struct TreeView: NSViewRepresentable {
             }
             expansionState.recordUserCollapsed(item.id)
             lastAppliedExpandedIDs.remove(item.id)
+            editorViewModel?.treeExpansionState = expansionState
         }
 
         func outlineView(

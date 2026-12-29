@@ -476,7 +476,6 @@
     let end = state.index;
     while (state.index < state.text.length) {
       const character = state.text[state.index];
-      if (character === "=") throw new Error("Equals sign inside a value cannot be repaired.");
       if (character === ",") {
         if (inArray || commaEndsObjectValue(state)) break;
         state.index += 1;

@@ -2,7 +2,7 @@ import Foundation
 
 /// 把 `{键=值}` 和同类数组转成紧凑 JSON。
 ///
-/// 值里的逗号一直保留到下一个「键=」之前。值里再出现 `=` 则失败。
+/// 值里的逗号和 `=` 一直保留到下一个「键=」之前。
 /// 只有精确的 `null` 是 JSON null，其余未加引号的文本都是字符串。
 enum KeyValueLiteralRepairer {
     /// 尝试按键值语法修复。文本不属于这套语法时返回 nil。
@@ -321,9 +321,6 @@ enum KeyValueLiteralRepairer {
             var end = index
             while index < text.endIndex {
                 let character = text[index]
-                if character == "=" {
-                    throw failure("Equals sign inside a value cannot be repaired.")
-                }
                 if character == "," {
                     if inArray || commaEndsObjectValue() { break }
                     index = text.index(after: index)

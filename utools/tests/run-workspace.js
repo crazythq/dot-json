@@ -45,8 +45,14 @@ WS.ensureTab(ws);
 Doc.setText(ws.tabs[0], '{"a":1}', { markDirty: true });
 WS.renameTab(ws, 0, "Mine");
 assertEqual(ws.tabs[0].title, "Mine", "rename");
+Doc.setText(ws.tabs[0], '{"a":1}', { markDirty: true });
+assertEqual(WS.openConvertedTab(ws, 0, "XML", "<a>1</a>", { indentKey: "twoSpaces" }).ok, true, "convert new tab");
+assertEqual(ws.tabs.length, 2, "convert adds tab");
+assertEqual(ws.activeIndex, 1, "convert activates new tab");
+assertEqual(ws.tabs[0].rawText, '{"a":1}', "convert keeps source text");
+assertEqual(ws.tabs[1].title, "Mine - XML", "convert tab title");
 assertEqual(WS.duplicateTab(ws, 0).ok, true, "dup ok");
-assertEqual(ws.tabs.length, 2, "two after dup");
+assertEqual(ws.tabs.length, 3, "three after dup");
 assertEqual(ws.tabs[1].rawText, '{"a":1}', "dup copies text");
 
 WS.openPath(ws, { filePath: "/tmp/a.json", fileName: "a.json", rawText: "{}" });

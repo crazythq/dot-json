@@ -80,6 +80,23 @@ final class WorkspaceViewModel {
         persistSession()
     }
 
+    /// XML / YAML / TOML 转换成功时在新标签页展示结果，来源标签页正文不变。
+    func openConvertedTab(from source: EditorViewModel, formatLabel: String, text: String) {
+        guard tabs.count < Self.maxTabs else {
+            notifyTabLimitReached()
+            return
+        }
+        let vm = EditorViewModel()
+        applyNewDocumentDefaults(to: vm)
+        vm.untitledNumber = nextUntitledNumber
+        nextUntitledNumber += 1
+        vm.customTitle = "\(source.documentTitle) - \(formatLabel)"
+        vm.rawText = text
+        tabs.append(vm)
+        activeTabIndex = tabs.count - 1
+        persistSession()
+    }
+
     /// 关闭指定标签页；若内容符合 JSON 格式且有未保存修改，先弹窗二次确认。
     func requestCloseTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }

@@ -7,4 +7,7 @@
 "toolbar.convert" = "Convert";
 "toolbar.convert.toPython" = "To Python Format";
 "toolbar.convert.toJSON" = "To Standard JSON";
-"toolbar.convert.help" = "Convert between Python and standard JSON";
+"toolbar.convert.help" = "Convert JSON to other formats";
+"toolbar.convert.toXML" = "To XML";
+"toolbar.convert.toYAML" = "To YAML";
+"toolbar.convert.toTOML" = "To TOML";

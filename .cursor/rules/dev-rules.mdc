@@ -1,0 +1,5 @@
+---
+alwaysApply: true
+---
+- 禁止在main中开发，必须使用分支写代码，然后再合并回main
+

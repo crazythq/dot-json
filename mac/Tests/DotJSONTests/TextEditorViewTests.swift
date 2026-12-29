@@ -112,6 +112,35 @@ struct TextEditorViewTests {
         #expect(textView.string == "helXrld")
     }
 
+    /// v1.1.8：选区覆盖全部正文时走 onPaste（整份替换并重新判断展开），不走 insertText。
+    @Test func pasteWithFullSelectionRoutesThroughOnPaste() {
+        let pasteboard = NSPasteboard(name: .init("DotJSONTests.FullSelectPaste"))
+        pasteboard.clearContents()
+        pasteboard.setString(#"{"pasted":true}"#, forType: .string)
+        let textView = JSONTextView()
+        textView.sourcePasteboard = pasteboard
+        textView.string = #"{"old":1}"#
+        textView.setSelectedRange(NSRange(location: 0, length: (textView.string as NSString).length))
+        var received: String?
+        textView.onPaste = { received = $0 }
+
+        textView.paste(nil)
+
+        #expect(received == #"{"pasted":true}"#)
+        // onPaste 路径不直接改 string（由 ViewModel 写回）；此处确认未走 insertText。
+        #expect(textView.string == #"{"old":1}"#)
+    }
+
+    @Test func pasteUsesDocumentPasteExpansionHelper() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/DotJSON/Views/TextEditorView.swift")
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        #expect(source.contains("DocumentPasteExpansion.isFullDocumentReplacement"))
+    }
+
     /// 回归测试：多标签页场景下，粘贴与输入必须写入 Coordinator 当前持有的
     /// ViewModel（即当前激活标签页），而不是创建时捕获的第一个标签页。
     ///
@@ -180,17 +209,20 @@ struct TextEditorViewTests {
     }
 
     /// 验证左侧 Cmd+F 使用 AppKit 约定的明确查找动作，而不是传入无法判定动作的 nil。
-    @Test func findShortcutUsesShowFindInterfaceActionTag() throws {
+    @Test func findShortcutOpensCustomFindBar() throws {
         let sourceURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Sources/DotJSON/Views/TextEditorView.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
-
-        #expect(source.contains("NSTextFinder.Action.showFindInterface.rawValue"))
-        #expect(source.contains("self === responder || responder.isDescendant(of: self)"))
-        #expect(!source.contains("performFindPanelAction(nil)"))
+        #expect(source.contains("findBarController?.show()"))
+        #expect(source.contains("EditorFindBarController"))
+        #expect(!source.contains("NSTextFinder.Action.showFindInterface.rawValue"))
+        #expect(source.contains("usesFindBar = false"))
+        #expect(source.contains("findBand: findBand"))
+        #expect(source.contains("scrollView.topAnchor.constraint(equalTo: findBand.bottomAnchor)"))
+        #expect(source.contains("findBarController?.refreshMatches"))
     }
 
     @Test func programmaticTextKeepsDarkThemeForegroundColor() throws {
