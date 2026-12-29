@@ -194,31 +194,23 @@
   }
 
   /**
-   * 工具栏「缩进」下拉已去掉。格式化、压缩后的写回、转换都读文档自己的 indentKey。
-   * 没有文档、或文档没有 indentKey 时，才用设置里的默认缩进。
-   * 只读取，不把已打开文档的缩进改成默认缩进。
+   * 按缩进写回时一律用设置对话框里的「默认缩进」。
+   * 用户 2026-12-29：「不行，都要使用设置里的缩进」。
+   * 已打开文档自己保存的 indentKey 不再参与格式化、转换、粘贴格式化、对比写回、树节点写回。
+   * 参数 doc 保留，调用处不用改；这里故意不读它。
    */
   function indentKeyOf(doc) {
-    if (doc && doc.indentKey) return doc.indentKey;
+    void doc;
     return prefs.defaultIndent || "fourSpaces";
   }
 
   /**
-   * 打开文件时要写入的 indentKey。
-   * 同路径已经打开：沿用那个标签自己的缩进，避免干净文件被刷新时改成默认缩进。
-   * 会占用一个空标签：沿用那个空标签已有的缩进。
-   * 会新建标签：用默认缩进。默认缩进只作用于新建标签。
+   * 打开文件时写入、以及打开时自动格式化所用的缩进。
+   * 同样只取设置里的缩进，不沿用已打开标签或被复用空标签上保存的 indentKey。
    */
   function indentKeyForOpen(filePath) {
-    const path = filePath ? String(filePath) : "";
-    if (path) {
-      for (let i = 0; i < ws.tabs.length; i += 1) {
-        if (ws.tabs[i].filePath === path) return indentKeyOf(ws.tabs[i]);
-      }
-    }
-    const reuseIndex = WS.findReusableEmptyIndex(ws);
-    if (reuseIndex >= 0) return indentKeyOf(ws.tabs[reuseIndex]);
-    return prefs.defaultIndent || "fourSpaces";
+    void filePath;
+    return indentKeyOf(null);
   }
 
 
@@ -1748,7 +1740,8 @@
     const src = activeDoc();
     if (!src) return false;
     flushEditorToActiveDoc();
-    const created = WS.openConvertedTab(ws, srcIndex, formatLabel, text, { indentKey: src.indentKey });
+    // 转换结果标签记下的缩进也跟设置走，不复制源文档自己的 indentKey。
+    const created = WS.openConvertedTab(ws, srcIndex, formatLabel, text, { indentKey: indentKeyOf(src) });
     if (!created.ok) {
       setStatus(created.error === "max tabs" ? "标签已达上限（20）" : "无法新建标签", "error");
       return false;
@@ -2391,10 +2384,8 @@
         return false;
       }
     }
-    const indentKey =
-      state.diffExternal === true
-        ? "fourSpaces"
-        : indentKeyOf(ws.tabs[leftIndex]);
+    // 对比展示的格式化文本也用设置里的缩进。外部对比以前写死 4 空格。
+    const indentKey = indentKeyOf(ws.tabs[leftIndex]);
     try {
       const result = Diff.compare(leftText, rightText, indentKey);
       state.diffCompare = result;
