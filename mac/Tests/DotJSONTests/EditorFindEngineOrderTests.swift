@@ -1,9 +1,11 @@
 import Foundation
 import Testing
+@testable import DotJSON
 
 struct EditorFindEngineOrderTests {
   @Test func pluginJsonWholeWordTrueMatchesDocumentOrder() throws {
     let repoRoot = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
       .deletingLastPathComponent()
