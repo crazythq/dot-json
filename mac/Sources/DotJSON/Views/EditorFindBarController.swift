@@ -439,7 +439,6 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     @objc private func replaceOne() {
         guard let textView, matches.indices.contains(activeIndex) else { return }
         let match = matches[activeIndex]
-        let ns = textView.string as NSString
         let replacement = EditorFindEngine.regexReplacement(
             template: replaceField.stringValue,
             match: match,
@@ -464,7 +463,6 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
     @objc private func replaceAll() {
         guard let textView, !matches.isEmpty else { return }
         // Replace from end to start so ranges stay valid.
-        let ns = textView.string as NSString
         var text = textView.string
         for match in matches.reversed() {
             let replacement = EditorFindEngine.regexReplacement(
@@ -483,7 +481,6 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             }
             text = (text as NSString).replacingCharacters(in: match.range, with: replacement)
         }
-        _ = ns
         textView.setPlainText(text)
         textView.didChangeText()
         // Keep find-in-selection scopes only if still meaningful; recompute.
