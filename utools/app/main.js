@@ -1394,6 +1394,12 @@
         while ((m = re.exec(slice))) {
           if (!m[0].length) { re.lastIndex += 1; continue; }
           pushMatch(scope.start + m.index, scope.start + m.index + m[0].length);
+          const stored = offsets[offsets.length - 1];
+          if (stored && stored.start === scope.start + m.index) {
+            stored.groups = Array.prototype.map.call(m, function (group) {
+              return group == null ? "" : String(group);
+            });
+          }
           if (m.index === re.lastIndex) re.lastIndex += 1;
         }
         return;
@@ -1997,6 +2003,82 @@
     );
   }
 
+
+  function parseReplaceString(replaceString) {
+    const chars = Array.from(replaceString);
+    const tokens = [];
+    let buffer = "";
+    function flush() {
+      if (buffer) {
+        tokens.push({ type: "text", value: buffer });
+        buffer = "";
+      }
+    }
+    let i = 0;
+    while (i < chars.length) {
+      const ch = chars[i];
+      if (ch !== "$") {
+        buffer += ch;
+        i += 1;
+        continue;
+      }
+      const next = i + 1 < chars.length ? chars[i + 1] : null;
+      if (next === "$") {
+        buffer += "$";
+        i += 2;
+        continue;
+      }
+      if (next === "&" || next === "0") {
+        flush();
+        tokens.push({ type: "group", index: 0 });
+        i += 2;
+        continue;
+      }
+      if (next && next >= "1" && next <= "9") {
+        let index = Number(next);
+        i += 2;
+        if (i < chars.length && chars[i] >= "0" && chars[i] <= "9") {
+          index = index * 10 + Number(chars[i]);
+          i += 1;
+        }
+        flush();
+        tokens.push({ type: "group", index: index });
+        continue;
+      }
+      buffer += "$";
+      i += 1;
+    }
+    flush();
+    return tokens;
+  }
+
+  function substituteGroup(groups, index) {
+    if (!groups) return "";
+    if (index === 0) return groups[0] || "";
+    let remainder = "";
+    let n = index;
+    while (n > 0) {
+      if (n < groups.length) return groups[n] + remainder;
+      remainder = String(n % 10) + remainder;
+      n = Math.floor(n / 10);
+    }
+    return "$" + remainder;
+  }
+
+  function regexReplacement(template, match, original, useRegex, preserve, preserveCase) {
+    if (!useRegex) return preserve ? preserveCase(template, original) : template;
+    const tokens = parseReplaceString(template);
+    const groups = match && match.groups && match.groups.length ? match.groups : [original];
+    const isStatic = tokens.every(function (token) { return token.type === "text"; });
+    if (isStatic) {
+      const staticValue = tokens.map(function (token) { return token.value; }).join("");
+      return preserve ? preserveCase(staticValue, original) : staticValue;
+    }
+    return tokens.map(function (token) {
+      return token.type === "text" ? token.value : substituteGroup(groups, token.index);
+    }).join("");
+  }
+
   function replaceEditorMatch(all) {
     const replacementText = ((document.getElementById("replace-input") || {}).value) || "";
     if (!state.editorMatches.length) return;
@@ -2017,7 +2099,7 @@
         const start = typeof m === "number" ? m : m.start;
         const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
         const original = text.slice(start, end);
-        const rep = preserve ? preserveCase(replacementText, original) : replacementText;
+        const rep = regexReplacement(replacementText, m, original, findToggleOn("find-regex"), preserve, preserveCase);
         adjustEditorFindScopeForReplace(start, end, rep.length);
         text = text.slice(0, start) + rep + text.slice(end);
       }
@@ -2028,7 +2110,7 @@
       const start = typeof m === "number" ? m : m.start;
       const end = typeof m === "number" ? m + editorSearchValue().length : m.end;
       const original = text.slice(start, end);
-      const rep = preserve ? preserveCase(replacementText, original) : replacementText;
+      const rep = regexReplacement(replacementText, m, original, findToggleOn("find-regex"), preserve, preserveCase);
       adjustEditorFindScopeForReplace(start, end, rep.length);
       text = text.slice(0, start) + rep + text.slice(end);
     }

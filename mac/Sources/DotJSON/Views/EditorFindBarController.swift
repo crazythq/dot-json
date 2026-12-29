@@ -436,11 +436,13 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         guard let textView, matches.indices.contains(activeIndex) else { return }
         let match = matches[activeIndex]
         let ns = textView.string as NSString
-        let original = ns.substring(with: match.range)
-        var replacement = replaceField.stringValue
-        if options.preserveCase {
-            replacement = EditorFindEngine.preservedCaseReplacement(template: replacement, original: original)
-        }
+        let replacement = EditorFindEngine.regexReplacement(
+            template: replaceField.stringValue,
+            match: match,
+            in: textView.string,
+            useRegex: options.useRegex,
+            preserveCase: options.preserveCase
+        )
         if textView.shouldChangeText(in: match.range, replacementString: replacement) {
             if options.findInSelection, !pinnedSelectionRanges.isEmpty {
                 pinnedSelectionRanges = EditorFindEngine.adjustSelectionRanges(
@@ -461,11 +463,13 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
         let ns = textView.string as NSString
         var text = textView.string
         for match in matches.reversed() {
-            let original = (text as NSString).substring(with: match.range)
-            var replacement = replaceField.stringValue
-            if options.preserveCase {
-                replacement = EditorFindEngine.preservedCaseReplacement(template: replacement, original: original)
-            }
+            let replacement = EditorFindEngine.regexReplacement(
+                template: replaceField.stringValue,
+                match: match,
+                in: text,
+                useRegex: options.useRegex,
+                preserveCase: options.preserveCase
+            )
             if options.findInSelection, !pinnedSelectionRanges.isEmpty {
                 pinnedSelectionRanges = EditorFindEngine.adjustSelectionRanges(
                     pinnedSelectionRanges,
