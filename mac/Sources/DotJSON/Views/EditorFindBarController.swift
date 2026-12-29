@@ -254,6 +254,10 @@ final class EditorFindBarController: NSObject, NSTextFieldDelegate {
             root.topAnchor.constraint(equalTo: container.topAnchor, constant: 4),
             root.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
             toggleReplaceButton.widthAnchor.constraint(equalToConstant: EditorFindBarMetrics.chevronWidth),
+            // 展开/收起箭头与第一行搜索框垂直居中（对齐 uTools）。root 仍按顶部对齐，
+            // 所以展开替换行后箭头不会被拉到两行中间；按钮高度等于搜索行高，图标在按钮内居中。
+            toggleReplaceButton.heightAnchor.constraint(equalToConstant: EditorFindBarMetrics.rowHeight),
+            toggleReplaceButton.centerYAnchor.constraint(equalTo: findRow.centerYAnchor),
             findCluster.widthAnchor.constraint(greaterThanOrEqualToConstant: 120),
             replaceCluster.widthAnchor.constraint(equalTo: findCluster.widthAnchor),
             replaceRow.widthAnchor.constraint(equalTo: findRow.widthAnchor),

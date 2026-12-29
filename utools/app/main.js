@@ -32,7 +32,6 @@
     editorGutter: document.getElementById("editor-gutter"),
     tree: document.getElementById("tree"),
     status: document.getElementById("status"),
-    fileLabel: document.getElementById("file-label"),
     indent: document.getElementById("indent-select"),
     treeSearch: document.getElementById("tree-search"),
     searchCount: document.getElementById("search-count"),
@@ -96,8 +95,28 @@
     updateEditorLineNumbers();
     syncEditorHighlightScroll();
   }
+  function editorFindBarVisible() {
+    const bar = document.getElementById("editor-find-bar");
+    return !!(bar && !bar.hidden);
+  }
+
+  // 关闭查找后再次打开算「重新开始」：编辑器里有选中文本就用它当查找词，否则查找框为空。
+  // 只在查找条从关闭变为打开时调用；查找条已经开着时再按 Cmd/Ctrl+F 不改当前查找词。
+  function restartEditorFindFromSelection() {
+    const editor = els.editor;
+    let selected = "";
+    if (editor && editor.selectionEnd > editor.selectionStart) {
+      selected = String(editor.value || "").slice(editor.selectionStart, editor.selectionEnd);
+    }
+    setEditorSearchValue(selected);
+    state.editorSearchApplied = selected;
+    applyEditorSearch(selected, { silent: true });
+  }
+
   function showEditorFindBar() {
     const bar = document.getElementById("editor-find-bar");
+    const wasHidden = !bar || bar.hidden;
+    if (wasHidden) restartEditorFindFromSelection();
     if (bar) {
       bar.hidden = false;
       syncFindBarReplaceChrome();
@@ -122,6 +141,17 @@
       bar.hidden = true;
       bar.classList.remove("is-replace-open");
     }
+    // 关闭按钮和 Esc 都走这里：清掉待执行的输入防抖、查找词和匹配，匹配高亮随之消失。
+    clearTimeout(state.editorSearchTimer);
+    setEditorSearchValue("");
+    state.editorSearchApplied = "";
+    state.editorMatches = [];
+    state.editorMatchIndex = -1;
+    updateEditorSearchCount();
+    updateEditorHighlights();
+    // 同时清掉本标签保存的查找词，避免切走再切回时 restoreSearchFromDoc 把旧词和高亮带回来。
+    const doc = activeDoc();
+    if (doc) doc.editorSearchQuery = "";
     state.editorFindSelectionScope = null;
     const selBtn = document.getElementById("find-selection");
     if (selBtn) selBtn.classList.remove("is-on");
@@ -703,7 +733,9 @@
   }
 
   function restoreSearchFromDoc(doc) {
-    const editorQ = doc && doc.editorSearchQuery != null ? String(doc.editorSearchQuery) : "";
+    // 查找条关着时不还原查找词：关闭后的查找已经结束，切标签不应重新出现高亮。
+    const editorQ =
+      editorFindBarVisible() && doc && doc.editorSearchQuery != null ? String(doc.editorSearchQuery) : "";
     const treeQ = doc && doc.treeSearchQuery != null ? String(doc.treeSearchQuery) : "";
     setEditorSearchValue(editorQ);
     if (els.treeSearch) els.treeSearch.value = treeQ;
@@ -735,7 +767,6 @@
     state.matchIndex = -1;
     state.editorMatches = [];
     state.editorMatchIndex = -1;
-    syncFileLabel();
     updateDirtyMark();
     if (doc.jsonlMode) {
       showJsonlRecord(doc.jsonlMode.recordIndex || 0, { skipFlush: true, silent: true });
@@ -927,7 +958,6 @@
     state.renameCancelOnBlur = false;
     if (index >= 0 && index < ws.tabs.length) WS.renameTab(ws, index, raw);
     renderTabs();
-    if (index === ws.activeIndex) syncFileLabel();
     syncDiffPanelAfterTabsChange();
     schedulePersistSession();
     renameCommitting = false;
@@ -1052,11 +1082,6 @@
     return base + "。" + tip;
   }
 
-  function syncFileLabel() {
-    const doc = activeDoc();
-    els.fileLabel.textContent = doc && doc.fileName ? doc.fileName : "";
-  }
-
   function updateDirtyMark() {
     const doc = activeDoc();
     const mark = document.getElementById("dirty-mark");
@@ -1120,10 +1145,8 @@
         filePath: options.filePath,
         fileName: options.fileName || options.filePath.split(/[/\\]/).pop(),
       });
-      syncFileLabel();
     } else if (options.clearFile && doc) {
       Doc.clearFile(doc);
-      syncFileLabel();
     }
     if ((options.filePath || options.clearFile) && doc) {
       Doc.markSaved(doc);
@@ -2765,7 +2788,6 @@
       Doc.markSaved(doc);
     }
     rememberRecent(saved);
-    syncFileLabel();
     updateDirtyMark();
   }
 
