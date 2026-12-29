@@ -69,8 +69,7 @@ body {
   gap: 6px;
 }
 
-.toolbar button,
-.indent-label select {
+.toolbar button {
   appearance: none;
   border: 1px solid var(--border);
   background: #2d2d2d;
@@ -81,8 +80,7 @@ body {
   cursor: pointer;
 }
 
-.toolbar button:hover,
-.indent-label select:hover {
+.toolbar button:hover {
   border-color: #555;
   background: #333;
 }
@@ -90,13 +88,6 @@ body {
 .toolbar button:active {
   background: var(--accent);
   border-color: var(--accent);
-}
-
-.indent-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
 }
 
 .status {
@@ -293,21 +284,6 @@ body {
   background: #1a1a1a;
 }
 
-.file-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 70%;
-}
-
-.dirty-mark {
-  color: var(--danger);
-  flex: 0 0 auto;
-  font-weight: 700;
-  line-height: 1;
-}
-
 .tree-header,
 .editor-header {
   gap: 10px;
@@ -352,11 +328,6 @@ body {
   height: 24px;
   padding: 0;
   cursor: pointer;
-}
-
-.editor-header .file-meta {
-  max-width: 40%;
-  flex: 0 1 auto;
 }
 
 .editor-search input {

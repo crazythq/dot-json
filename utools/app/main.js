@@ -32,7 +32,6 @@
     editorGutter: document.getElementById("editor-gutter"),
     tree: document.getElementById("tree"),
     status: document.getElementById("status"),
-    indent: document.getElementById("indent-select"),
     treeSearch: document.getElementById("tree-search"),
     searchCount: document.getElementById("search-count"),
     editorSearch: document.getElementById("editor-search"),
@@ -194,6 +193,35 @@
     return WS.activeDoc(ws);
   }
 
+  /**
+   * 工具栏「缩进」下拉已去掉。格式化、压缩后的写回、转换都读文档自己的 indentKey。
+   * 没有文档、或文档没有 indentKey 时，才用设置里的默认缩进。
+   * 只读取，不把已打开文档的缩进改成默认缩进。
+   */
+  function indentKeyOf(doc) {
+    if (doc && doc.indentKey) return doc.indentKey;
+    return prefs.defaultIndent || "fourSpaces";
+  }
+
+  /**
+   * 打开文件时要写入的 indentKey。
+   * 同路径已经打开：沿用那个标签自己的缩进，避免干净文件被刷新时改成默认缩进。
+   * 会占用一个空标签：沿用那个空标签已有的缩进。
+   * 会新建标签：用默认缩进。默认缩进只作用于新建标签。
+   */
+  function indentKeyForOpen(filePath) {
+    const path = filePath ? String(filePath) : "";
+    if (path) {
+      for (let i = 0; i < ws.tabs.length; i += 1) {
+        if (ws.tabs[i].filePath === path) return indentKeyOf(ws.tabs[i]);
+      }
+    }
+    const reuseIndex = WS.findReusableEmptyIndex(ws);
+    if (reuseIndex >= 0) return indentKeyOf(ws.tabs[reuseIndex]);
+    return prefs.defaultIndent || "fourSpaces";
+  }
+
+
   function tabDisplayName(doc, index) {
     if (doc.title) return doc.title;
     if (doc.fileName) return doc.fileName;
@@ -209,7 +237,7 @@
     } else {
       Doc.setText(doc, els.editor.value, {});
     }
-    Doc.setIndent(doc, els.indent.value);
+    // 工具栏缩进下拉已去掉。这里只把正文写回当前文档，不改它的 indentKey。
   }
 
   function loadPreferences() {
@@ -235,7 +263,6 @@
     const doc = activeDoc();
     if (doc && WS.isReusableEmpty(doc)) {
       Pref.applyToNewDoc(doc, prefs);
-      if (els.indent) els.indent.value = prefs.defaultIndent;
     }
   }
 
@@ -430,7 +457,7 @@
     let text = line.rawText;
     if (line.isValid) {
       try {
-        text = core.format(line.rawText, doc.indentKey || els.indent.value || "fourSpaces");
+        text = core.format(line.rawText, indentKeyOf(doc));
       } catch (_err) {
         text = line.rawText;
       }
@@ -760,7 +787,7 @@
   function bindActiveDocToEditor() {
     const doc = activeDoc();
     if (!doc) return;
-    els.indent.value = doc.indentKey || "fourSpaces";
+    // 切换文档时不再把 indentKey 写回已删除的工具栏下拉。
     restoreExpandedFromDoc(doc);
     state.selectedId = null;
     state.matches = [];
@@ -1001,7 +1028,6 @@
     Pref.applyToNewDoc(doc, prefs);
     doc.editorSearchQuery = "";
     doc.treeSearchQuery = "";
-    els.indent.value = prefs.defaultIndent;
     bindActiveDocToEditor();
     syncDiffPanelAfterTabsChange();
     schedulePersistSession();
@@ -1064,8 +1090,6 @@
     els.tabMenu.style.top = `${Math.max(0, Math.min(y, maxY))}px`;
   }
 
-  Doc.setIndent(activeDoc(), els.indent.value);
-
   function setStatus(message, kind) {
     els.status.textContent = message;
     els.status.classList.remove("is-error", "is-ok");
@@ -1083,9 +1107,7 @@
   }
 
   function updateDirtyMark() {
-    const doc = activeDoc();
-    const mark = document.getElementById("dirty-mark");
-    if (mark) mark.hidden = !(doc && doc.isDirty);
+    // 文本栏标题右侧的未保存红点已去掉。未保存标记只画在标签上。
     renderTabs();
   }
 
@@ -1631,7 +1653,7 @@
       }
     }
     try {
-      const indent = els.indent.value;
+      const indent = indentKeyOf(doc);
       let text = raw;
       let repaired = false;
       try {
@@ -1700,7 +1722,7 @@
   function toPythonEditor() {
     try {
       const doc = activeDoc();
-      const text = py.toPython(els.editor.value, doc ? doc.indentKey : els.indent.value);
+      const text = py.toPython(els.editor.value, indentKeyOf(doc));
       setEditorText(text, { immediate: true });
       markProgrammaticDirty();
       setStatus("已转为 Python", "ok");
@@ -1712,7 +1734,7 @@
   function toJSONEditor() {
     try {
       const doc = activeDoc();
-      const text = py.toJSON(els.editor.value, doc ? doc.indentKey : els.indent.value);
+      const text = py.toJSON(els.editor.value, indentKeyOf(doc));
       setEditorText(text, { immediate: true });
       markProgrammaticDirty();
       setStatus("已转为 JSON", "ok");
@@ -1745,7 +1767,7 @@
       return;
     }
     const doc = activeDoc();
-    const indentKey = doc ? doc.indentKey : els.indent.value;
+    const indentKey = indentKeyOf(doc);
     const original = els.editor.value;
     const labels = { xml: "XML", yaml: "YAML", toml: "TOML" };
     try {
@@ -1828,7 +1850,7 @@
       syncJsonlDraftToDoc();
       if (prefs.autoFormat) {
         try {
-          const pretty = core.format(els.editor.value, els.indent.value);
+          const pretty = core.format(els.editor.value, indentKeyOf(doc));
           els.editor.value = pretty;
           updateEditorLineNumbers();
           syncJsonlDraftToDoc();
@@ -1852,7 +1874,7 @@
 
     // 整份替换（工具栏或选区覆盖全文/空文档）：按格式化前原文判断展开。
     if (isFullDocument) pendingExpansionText = pasted;
-    const result = maybeFormatText(merged, els.indent.value);
+    const result = maybeFormatText(merged, indentKeyOf(doc));
     setEditorText(result.text, { immediate: true });
     markProgrammaticDirty();
     if (result.formatted) {
@@ -2372,7 +2394,7 @@
     const indentKey =
       state.diffExternal === true
         ? "fourSpaces"
-        : (ws.tabs[leftIndex] && ws.tabs[leftIndex].indentKey) || els.indent.value || "fourSpaces";
+        : indentKeyOf(ws.tabs[leftIndex]);
     try {
       const result = Diff.compare(leftText, rightText, indentKey);
       state.diffCompare = result;
@@ -2415,7 +2437,7 @@
       doc.jsonlMode = null;
       if (tabIndex === ws.activeIndex) updateJsonlChrome();
     }
-    const indentKey = (doc && doc.indentKey) || els.indent.value || "fourSpaces";
+    const indentKey = indentKeyOf(doc);
     const text = core.format(JSON.stringify(value), indentKey);
     Doc.setText(doc, text, { markDirty: true });
     if (tabIndex === ws.activeIndex) {
@@ -2652,7 +2674,7 @@
         filePath,
         fileName: resolvedName,
         rawText: content,
-        indentKey: els.indent.value,
+        indentKey: indentKeyForOpen(filePath),
       });
       if (!result.ok) return result;
       const doc = WS.activeDoc(ws);
@@ -2677,7 +2699,7 @@
         filePath,
         fileName: resolvedName,
         rawText: content,
-        indentKey: els.indent.value,
+        indentKey: indentKeyForOpen(filePath),
       });
       if (!result.ok) return result;
       if (!(result.reused && !result.refreshed)) {
@@ -2697,12 +2719,13 @@
       return result;
     }
     pendingExpansionText = content;
-    const formatted = maybeFormatText(content, els.indent.value);
+    const indentKey = indentKeyForOpen(filePath);
+    const formatted = maybeFormatText(content, indentKey);
     const result = WS.openPath(ws, {
       filePath,
       fileName: resolvedName,
       rawText: formatted.text,
-      indentKey: els.indent.value,
+      indentKey: indentKey,
     });
     if (!result.ok) return result;
     const doc = activeDoc();
@@ -2925,13 +2948,6 @@
   document.getElementById("btn-save-as").addEventListener("click", saveDocumentAs);
   document.getElementById("btn-export").addEventListener("click", exportJsonViaDialog);
 
-  els.indent.addEventListener("change", () => {
-    const doc = activeDoc();
-    if (doc) Doc.setIndent(doc, els.indent.value);
-    if (!els.editor.value.trim()) return;
-    formatEditor();
-  });
-
   els.treeSearch.addEventListener("input", () => {
     clearTimeout(state.searchTimer);
     state.searchTimer = setTimeout(() => {
@@ -3063,7 +3079,7 @@
         return;
       }
       try {
-        const indentKey = (activeDoc() && activeDoc().indentKey) || els.indent.value || "fourSpaces";
+        const indentKey = indentKeyOf(activeDoc());
         const text = core.format(JSON.stringify(result.value), indentKey);
         setEditorText(text, { immediate: true });
         markProgrammaticDirty();
@@ -3087,7 +3103,7 @@
         return;
       }
       try {
-        const text = core.format(JSON.stringify(result.value), els.indent.value);
+        const text = core.format(JSON.stringify(result.value), indentKeyOf(activeDoc()));
         setEditorText(text, { immediate: true });
         markProgrammaticDirty();
         if (state.selectedId === node.id) state.selectedId = null;
@@ -3158,8 +3174,7 @@
         }
         Pref.applyToNewDoc(WS.activeDoc(ws), prefs);
       }
-      const indentKey = (WS.activeDoc(ws) && WS.activeDoc(ws).indentKey) || prefs.defaultIndent;
-      els.indent.value = indentKey;
+      const indentKey = indentKeyOf(WS.activeDoc(ws));
       const result = maybeFormatText(payload, indentKey);
       setEditorText(result.text, { clearFile: true, immediate: true });
       syncDiffPanelAfterTabsChange();

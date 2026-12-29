@@ -11,14 +11,6 @@
     <header class="toolbar" role="toolbar">
       <div class="toolbar-row toolbar-row-edit">
         <div class="toolbar-group">
-          <label class="indent-label" title="缩进">
-            缩进
-            <select id="indent-select" aria-label="缩进">
-              <option value="twoSpaces">2 spaces</option>
-              <option value="fourSpaces" selected>4 spaces</option>
-              <option value="tab">Tab</option>
-            </select>
-          </label>
           <button type="button" id="btn-format" title="格式化 JSON（无效时会尝试修复）">格式化</button>
           <button type="button" id="btn-minify" title="压缩 JSON">压缩</button>
           <div class="convert-dropdown" id="convert-dropdown">
@@ -61,9 +53,7 @@
       <section class="pane pane-editor" aria-label="文本编辑">
         <div class="pane-header editor-header">
           <span>文本</span>
-          <span class="file-meta">
-            <span id="dirty-mark" class="dirty-mark" hidden>•</span>
-          </span>
+          <!-- v1.1.8: 文本栏标题右侧的未保存红点已去掉；未保存标记只留在标签上。 -->
           <!-- v1.1.8: 常驻查找框已移除，改用浮层查找条 -->
         </div>
         <div id="jsonl-bar" class="jsonl-bar" hidden>
