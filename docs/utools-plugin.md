@@ -30,7 +30,7 @@ utools/
 └── logo.png                # 插件图标（plugin.json / 页面使用）
 ```
 
-契约测试在仓库 `tests/utools/`。1024 源图标在 `docs/assets/utools-icon-1024.png`。这两处都不进插件目录。
+契约测试在仓库 `utools/tests/`。1024 源图标在 `docs/assets/utools-icon-1024.png`。这两处都不进插件目录。
 
 - **preload**：[`window.services`](../utools/preload.js) 只读写已经登记的文件。路径来自 preload 弹出的打开/保存对话框，或 `onPluginEnter` 的 files。页面不能传入任意绝对路径。剪贴板仍可用。会话写入前检查体积和 JSON，读失败返回空。
 - **入口**：`index.html` 按 `lib` → `state`（`document` → `preferences` → `workspace`）→ `app` 顺序加载脚本。
@@ -106,7 +106,7 @@ node scripts/pack-utools.js
 | 单条应用 | 选中一行 → 应用到左 / 应用到右 |
 | 全部应用 | 全部到左 / 全部到右；写回对应标签并标记脏 |
 | 非法 JSON | 对比时一侧 parse 失败 → 状态栏报错（含左右标识） |
-| 契约测试 | `node tests/utools/run-json-diff.js` |
+| 契约测试 | `node utools/tests/run-json-diff.js` |
 
 分阶段实现计划：[docs/superpowers/plans/2026-11-19-utools-feature-parity-p3.md](superpowers/plans/2026-11-19-utools-feature-parity-p3.md)
 
@@ -136,14 +136,14 @@ node scripts/pack-utools.js
 
 用户在「设置 → AI 设置 → MCP 服务」打开本地服务后，外部 Agent 才能调用。`json_diff` 的 `show` 缺省为 true，打开主界面里已有的对比面板；传 false 只返回 JSON。外部展示不选中标签，并隐藏「应用到左 / 右」。
 
-契约测试：`node tests/utools/run-mcp-tools.js`。面板展示需在 uTools 开发者工具里手工确认。
+契约测试：`node utools/tests/run-mcp-tools.js`。面板展示需在 uTools 开发者工具里手工确认。
 
 ## 契约测试
 
 在仓库根目录：
 
 ```bash
-for f in tests/utools/run-*.js; do node "$f" || exit 1; done
+for f in utools/tests/run-*.js; do node "$f" || exit 1; done
 ```
 
 均应退出码 `0`，且不依赖 DOM / `utools`。
@@ -167,13 +167,13 @@ for f in tests/utools/run-*.js; do node "$f" || exit 1; done
 4. **树 Expand All / Collapse All / Delete** — 批量展开收起可用；Delete 更新正文；根节点不可删。
 5. **编辑器查找** — 查找条上一项 / 下一项跳转正确。
 6. **非法 JSON 错误** — 解析失败时，能提取行号则展示行号，否则显示原始错误（降级）。
-7. **契约测试** — `node tests/utools/run-*.js` 全部通过（见上节命令）。
+7. **契约测试** — `node utools/tests/run-*.js` 全部通过（见上节命令）。
 
 ## P2 验收清单
 
 **Node（自动化）**
 
-1. **契约测试** — 在仓库根目录执行 `for f in tests/utools/run-*.js; do node "$f" || exit 1; done`，含 `run-workspace.js`，全部退出码 `0`。
+1. **契约测试** — 在仓库根目录执行 `for f in utools/tests/run-*.js; do node "$f" || exit 1; done`，含 `run-workspace.js`，全部退出码 `0`。
 
 **uTools 开发者模式（人工）**
 
@@ -189,7 +189,7 @@ for f in tests/utools/run-*.js; do node "$f" || exit 1; done
 
 **Node（自动化）**
 
-1. **契约测试** — 在仓库根目录执行 `for f in tests/utools/run-*.js; do node "$f" || exit 1; done`，含 `run-json-diff.js`，全部退出码 `0`。
+1. **契约测试** — 在仓库根目录执行 `for f in utools/tests/run-*.js; do node "$f" || exit 1; done`，含 `run-json-diff.js`，全部退出码 `0`。
 
 **uTools 开发者模式（人工）**
 
@@ -204,7 +204,7 @@ for f in tests/utools/run-*.js; do node "$f" || exit 1; done
 
 **Node（自动化）**
 
-1. **契约测试** — 在仓库根目录执行 `for f in tests/utools/run-*.js; do node "$f" || exit 1; done`，含 `run-jsonl.js`、`run-preferences.js`，全部退出码 `0`。
+1. **契约测试** — 在仓库根目录执行 `for f in utools/tests/run-*.js; do node "$f" || exit 1; done`，含 `run-jsonl.js`、`run-preferences.js`，全部退出码 `0`。
 
 **uTools 开发者模式（人工）**
 

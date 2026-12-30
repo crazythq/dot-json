@@ -1,6 +1,6 @@
 "use strict";
 
-const tools = require("../../utools/lib/mcp-tools.js");
+const tools = require("../lib/mcp-tools.js");
 
 let failed = 0;
 

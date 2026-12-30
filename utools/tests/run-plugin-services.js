@@ -2,8 +2,8 @@
 
 const fs = require("fs");
 const path = require("path");
-const { createServices } = require("../../utools/lib/plugin-services.js");
-const mainSource = fs.readFileSync(path.join(__dirname, "../../utools/app/main.js"), "utf8");
+const { createServices } = require("../lib/plugin-services.js");
+const mainSource = fs.readFileSync(path.join(__dirname, "../app/main.js"), "utf8");
 
 let failed = 0;
 function assert(cond, name) {

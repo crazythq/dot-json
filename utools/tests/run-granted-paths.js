@@ -1,7 +1,7 @@
 "use strict";
 
 const path = require("path");
-const { createGrantSet } = require("../../utools/lib/granted-paths.js");
+const { createGrantSet } = require("../lib/granted-paths.js");
 
 let failed = 0;
 function assert(cond, name) {

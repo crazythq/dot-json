@@ -1,6 +1,6 @@
 "use strict";
 
-const { createPresenter } = require("../../utools/lib/mcp-present.js");
+const { createPresenter } = require("../lib/mcp-present.js");
 
 let failed = 0;
 
