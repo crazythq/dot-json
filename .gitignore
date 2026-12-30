@@ -51,6 +51,7 @@ iOSInjectionProject/
 .idea/
 .vscode/
 .worktrees/
+.claude/worktrees/
 *.swp
 *.swo
 *~
