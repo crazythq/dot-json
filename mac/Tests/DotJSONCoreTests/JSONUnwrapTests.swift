@@ -9,7 +9,8 @@ struct JSONUnwrapTests {
             Issue.record("expected success")
             return
         }
-        #expect(node == (try JSONParser.parse("{\"b\": 1}")))
+        let expected = try JSONParser.parse("{\"b\": 1}")
+        #expect(node == expected)
     }
 
     @Test func rootMultipleChildrenBecomeListOfSingleKeyObjects() throws {
@@ -19,7 +20,8 @@ struct JSONUnwrapTests {
             Issue.record("expected success")
             return
         }
-        #expect(node == (try JSONParser.parse("[{\"a\": 1}, {\"b\": {\"c\": 2}}]")))
+        let expected = try JSONParser.parse("[{\"a\": 1}, {\"b\": {\"c\": 2}}]")
+        #expect(node == expected)
     }
 
     @Test func rootArrayWithMultipleItemsFails() throws {
@@ -41,7 +43,8 @@ struct JSONUnwrapTests {
             Issue.record("expected success")
             return
         }
-        #expect(node == (try JSONParser.parse("{\"x\": 1, \"y\": 2, \"z\": 3}")))
+        let expected = try JSONParser.parse("{\"x\": 1, \"y\": 2, \"z\": 3}")
+        #expect(node == expected)
     }
 
     @Test func keyConflictFails() throws {
