@@ -17,12 +17,13 @@ enum PythonLiteralRepairer {
         while index < input.endIndex {
             let character = input[index]
             if character == "'" {
-                let decoded = try decodeSingleQuotedString(in: input, index: &index)
+                let decoded = try decodeQuotedString(in: input, index: &index, quote: "'")
                 output += try encodeJSONString(decoded)
                 continue
             }
             if character == "\"" {
-                output += try copyDoubleQuotedString(in: input, index: &index)
+                let decoded = try decodeQuotedString(in: input, index: &index, quote: "\"")
+                output += try encodeJSONString(decoded)
                 continue
             }
             if character.isLetter || character == "_" {
@@ -40,32 +41,11 @@ enum PythonLiteralRepairer {
         return output
     }
 
-    /// 复制已有 JSON 双引号字符串，防止误改字符串内部 token。
-    private static func copyDoubleQuotedString(
+    /// 解码一个 Python 引号字符串（单引号或双引号）并推进扫描位置。
+    private static func decodeQuotedString(
         in input: String,
-        index: inout String.Index
-    ) throws(JSONRepairer.RepairError) -> String {
-        let start = index
-        index = input.index(after: index)
-        var escaped = false
-        while index < input.endIndex {
-            let character = input[index]
-            index = input.index(after: index)
-            if escaped {
-                escaped = false
-            } else if character == "\\" {
-                escaped = true
-            } else if character == "\"" {
-                return String(input[start..<index])
-            }
-        }
-        throw error("Unterminated double-quoted string.", input: input, at: start)
-    }
-
-    /// 解码一个 Python 单引号字符串并推进扫描位置。
-    private static func decodeSingleQuotedString(
-        in input: String,
-        index: inout String.Index
+        index: inout String.Index,
+        quote: Character
     ) throws(JSONRepairer.RepairError) -> String {
         let start = index
         index = input.index(after: index)
@@ -74,9 +54,9 @@ enum PythonLiteralRepairer {
         while index < input.endIndex {
             let character = input[index]
             index = input.index(after: index)
-            if character == "'" { return decoded }
+            if character == quote { return decoded }
             if character == "\n" || character == "\r" {
-                throw error("Python single-quoted strings cannot contain raw newlines.", input: input, at: start)
+                throw error("Python quoted strings cannot contain raw newlines.", input: input, at: start)
             }
             guard character == "\\" else {
                 decoded.append(character)
@@ -103,7 +83,7 @@ enum PythonLiteralRepairer {
                 throw error("Unsupported Python string escape: \\(escape).", input: input, at: start)
             }
         }
-        throw error("Unterminated single-quoted string.", input: input, at: start)
+        throw error("Unterminated quoted string.", input: input, at: start)
     }
 
     /// 读取固定长度十六进制 Unicode 标量。

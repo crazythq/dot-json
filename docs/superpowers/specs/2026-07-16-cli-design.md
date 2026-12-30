@@ -218,7 +218,7 @@ CLI 层先完整解析参数，再读取输入。命令操作产生完整字符�
 ### 回归验证
 
 - 运行完整 `swift test`，现有 macOS App 测试必须继续通过。
-- 分别执行 `swift build --product DotJSON` 和 `swift build --product dotjson`。
+- 执行 `swift build --product DotJSON`；以 `dotjson`（全小写）为名软链或显式传 `--cli` 时进入 CLI 模式。
 - 使用构建出的真实 `dotjson` 二进制执行至少一条 stdin 管道和一次原子 `--write` 冒烟验证。
 - 执行 `build-app.sh`，确认 App bundle 中仍包含正确的 `DotJSON` GUI 可执行文件。
 

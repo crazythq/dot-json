@@ -26,6 +26,13 @@ struct JSONRepairerTests {
         #expect(try JSONRepairer.repair(input) == expected)
     }
 
+    @Test func convertsPythonStringEscapesInDoubleQuotedStrings() throws {
+        // 双引号 Python 字符串必须和单引号走同一套转义解码，否则 \x / \' 无法修复。
+        let input = #"{"byte": "\x41", "quoted": "it\'s"}"#
+        let expected = #"{"byte": "A", "quoted": "it's"}"#
+        #expect(try JSONRepairer.repair(input) == expected)
+    }
+
     @Test func removesTrailingCommasWithoutFormatting() throws {
         let input = "{\n  'items': [1, 2,],\n  'ok': True,\n}\n"
         let expected = "{\n  \"items\": [1, 2],\n  \"ok\": true\n}\n"

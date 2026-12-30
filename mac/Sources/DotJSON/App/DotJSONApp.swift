@@ -7,8 +7,8 @@ struct DotJSONApp: App {
     @State private var workspace = WorkspaceViewModel()
 
     init() {
-        // CLI 模式：参数包含 --cli 时，不走 GUI。
-        if CommandLine.arguments.contains("--cli") {
+        // CLI 模式：显式 `--cli`，或以 `dotjson`（全小写）为名调用（符号链接）。
+        if CommandLine.arguments.contains("--cli") || Self.invokedAsCLI() {
             CLIEntry.main()
         }
 
@@ -45,6 +45,11 @@ struct DotJSONApp: App {
                 workspace.persistSession()
             }
         }
+    }
+
+    private static func invokedAsCLI() -> Bool {
+        guard let path = CommandLine.arguments.first else { return false }
+        return URL(fileURLWithPath: path).lastPathComponent == "dotjson"
     }
 
     private func setAppIcon() {

@@ -52,18 +52,18 @@ enum CLIApplication {
             let output: String
             do { output = try JSONFormatter.format(input, indent: indent) }
             catch { throw invalidJSON(from: error, input: input) }
-            return try deliver(output, inputPath: inputPath, destination: destination, environment: environment)
+            return try deliver(output, preservingTrailingNewlineOf: input, inputPath: inputPath, destination: destination, environment: environment)
         case .minify(let inputPath, let destination):
             let input = try readInput(path: inputPath, environment: environment)
             let output: String
             do { output = try JSONFormatter.minify(input) }
             catch { throw invalidJSON(from: error, input: input) }
-            return try deliver(output, inputPath: inputPath, destination: destination, environment: environment)
+            return try deliver(output, preservingTrailingNewlineOf: input, inputPath: inputPath, destination: destination, environment: environment)
         case .repair(let inputPath, let destination):
             let input = try readInput(path: inputPath, environment: environment)
             do {
                 let output = try JSONRepairer.repair(input)
-                return try deliver(output, inputPath: inputPath, destination: destination, environment: environment)
+                return try deliver(output, preservingTrailingNewlineOf: input, inputPath: inputPath, destination: destination, environment: environment)
             } catch let error as JSONRepairer.RepairError {
                 let location = self.location(in: input, byteOffset: error.byteOffset)
                 throw CLIError.unrepairableJSON(
@@ -118,16 +118,19 @@ enum CLIApplication {
 
     private static func deliver(
         _ content: String,
+        preservingTrailingNewlineOf input: String,
         inputPath: String?,
         destination: OutputDestination,
         environment: CLIEnvironment
     ) throws -> CLIResult {
+        // 原文以换行结尾时输出也补一个，避免每次格式化都清掉文件末尾的换行。
+        let text = input.hasSuffix("\n") && !content.hasSuffix("\n") ? content + "\n" : content
         switch destination {
         case .standardOutput:
-            return CLIResult(stdout: content, stderr: "", exitCode: 0)
+            return CLIResult(stdout: text, stderr: "", exitCode: 0)
         case .writeInput:
             guard let inputPath else { throw CLIError.usage("--write requires a file input.") }
-            do { try environment.writeFile(content, inputPath, inputPath) }
+            do { try environment.writeFile(text, inputPath, inputPath) }
             catch { throw CLIError.output("Unable to write \(inputPath): \(error.localizedDescription)") }
             return CLIResult(stdout: "", stderr: "", exitCode: 0)
         case .outputFile(let outputPath):
@@ -136,7 +139,7 @@ enum CLIApplication {
                 == URL(fileURLWithPath: outputPath).standardizedFileURL {
                 throw CLIError.usage("Input and output paths are identical; use --write.")
             }
-            do { try environment.writeFile(content, outputPath, nil) }
+            do { try environment.writeFile(text, outputPath, nil) }
             catch { throw CLIError.output("Unable to write \(outputPath): \(error.localizedDescription)") }
             return CLIResult(stdout: "", stderr: "", exitCode: 0)
         }

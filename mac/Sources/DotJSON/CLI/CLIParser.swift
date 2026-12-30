@@ -1,13 +1,12 @@
 import DotJSONCore
-import DotJSONCore
 import Foundation
 
 /// 零依赖命令行参数解析器。
 enum CLIParser {
-    static let version = "1.0.0"
+    static let version = AppVersion.number
 
     static let help = """
-    DotJSON 1.0.0
+    DotJSON \(AppVersion.number)
 
     Usage:
       dotjson format [FILE|-] [--indent 2|4|tab] [--write | --output PATH]

@@ -58,18 +58,20 @@ Syntax highlighting, themes toggle, Quick Look, jq/JSONPath.
 cd mac
 swift test
 swift build --product DotJSON
-swift build --product dotjson
 ```
 
 ## CLI
 
-Build with SwiftPM, then find the binary in SwiftPM's active output directory:
+Build with SwiftPM and link the binary as `dotjson` (the lowercase name makes it run in CLI mode):
 
 ```bash
 cd mac
-swift build --product dotjson
+swift build --product DotJSON
 BIN_DIR="$(swift build --show-bin-path)"
-"$BIN_DIR/dotjson" --help
+mkdir -p ~/.local/bin
+# 必须链接到另一个目录：macOS 默认文件系统大小写不敏感，同目录下的 dotjson 会覆盖 DotJSON。
+ln -sf "$BIN_DIR/DotJSON" ~/.local/bin/dotjson
+~/.local/bin/dotjson --help
 ```
 
 Use files or Unix pipelines:

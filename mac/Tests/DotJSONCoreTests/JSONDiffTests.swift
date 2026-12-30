@@ -121,4 +121,18 @@ struct JSONDiffTests {
         let lcs = JSONDiff.longestCommonSubsequence(["a", "b", "c"], ["a", "c", "d"])
         #expect(lcs == ["a", "c"])
     }
+
+    @Test func applyAllRemovesLongArrayWithoutIndexOutOfRange() throws {
+        // 数组下标必须按数值排序；字符串排序会得到 "9" > "10" 并越界。
+        let left = "[" + (0...10).map(String.init).joined(separator: ",") + "]"
+        let comparison = try JSONDiff.compare(leftText: left, rightText: "[]")
+        #expect(comparison.rows.count == 11)
+        let result = try JSONDiff.applyAll(
+            rows: comparison.rows,
+            direction: .toLeft,
+            left: comparison.leftRoot,
+            right: comparison.rightRoot
+        )
+        #expect(JSONParser.serialize(result.left) == "[]")
+    }
 }

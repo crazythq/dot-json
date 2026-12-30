@@ -369,7 +369,8 @@ final class EditorViewModel: Identifiable {
     func applyFormatOnOpen() {
         let diskText = savedText
         if let formatted = try? formattedOrRepaired(diskText) {
-            rawText = formatted
+            // 保留磁盘文件的尾随换行，避免「打开即格式化」后保存时清掉它。
+            rawText = diskText.hasSuffix("\n") && !formatted.hasSuffix("\n") ? formatted + "\n" : formatted
         }
     }
 
@@ -392,7 +393,9 @@ final class EditorViewModel: Identifiable {
         case .minified:
             output = try JSONFormatter.minify(rawText)
         }
-        try output.write(to: url, atomically: true, encoding: .utf8)
+        // 原文以换行结尾时导出也补一个，保持与源文件一致。
+        let text = rawText.hasSuffix("\n") && !output.hasSuffix("\n") ? output + "\n" : output
+        try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
     func reportFileError(_ error: any Error) {

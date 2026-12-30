@@ -320,19 +320,9 @@ private struct OrderedJSONReader {
             guard index < text.endIndex, text[index].isNumber else { throw failure("Invalid JSON.") }
             while index < text.endIndex, text[index].isNumber { advance() }
         }
-        return .number(canonicalNumber(String(text[start..<index])))
-    }
-
-    private func canonicalNumber(_ literal: String) -> String {
-        guard let data = literal.data(using: .utf8),
-              let number = try? JSONSerialization.jsonObject(
-                with: data,
-                options: [.fragmentsAllowed]
-              ) as? NSNumber,
-              CFGetTypeID(number) != CFBooleanGetTypeID() else {
-            return literal
-        }
-        return number.stringValue
+        // 保留原文数字字面量：NSNumber.stringValue 会把 0.30000000000000004 降成 0.3，
+        // 改变实际值。JSON 允许任意合法数字字面量，原样输出才是无损的。
+        return .number(String(text[start..<index]))
     }
 
     private mutating func expectLiteral(_ literal: String) throws(JSONParser.ParseError) {

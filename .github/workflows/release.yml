@@ -31,6 +31,8 @@ jobs:
         run: |
           cd mac
           swift test
+          cd ..
+          for f in tests/utools/run-*.js utools/tests/run-*.js; do node "$f" || exit 1; done
 
       - name: Build release app bundle
         run: |

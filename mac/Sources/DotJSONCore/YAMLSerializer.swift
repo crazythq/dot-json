@@ -87,7 +87,13 @@ public enum YAMLSerializer {
             case "\n": escaped += "\\n"
             case "\r": escaped += "\\r"
             case "\t": escaped += "\\t"
-            default: escaped.append(ch)
+            default:
+                // 其余控制字符必须转义，否则产出非法 YAML。
+                if let scalar = ch.unicodeScalars.first, scalar.value < 0x20 || scalar.value == 0x7F {
+                    escaped += String(format: "\\x%02X", scalar.value)
+                } else {
+                    escaped.append(ch)
+                }
             }
         }
         return "\"\(escaped)\""

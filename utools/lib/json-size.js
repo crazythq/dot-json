@@ -5,8 +5,10 @@
     if (typeof TextEncoder !== "undefined") {
       return new TextEncoder().encode(String(text)).length;
     }
-    // Fallback approximate for older hosts.
-    return unescape(encodeURIComponent(String(text))).length;
+    if (typeof Buffer !== "undefined") {
+      return Buffer.byteLength(String(text), "utf8");
+    }
+    return String(text).length;
   }
   function isLargeJSON(textOrBytes) {
     const n = typeof textOrBytes === "number" ? textOrBytes : utf8ByteLength(textOrBytes);

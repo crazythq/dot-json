@@ -52,7 +52,7 @@ public enum TOMLSerializer {
                 } else {
                     objectSections.append(header + "\n" + body)
                 }
-            case .array(let items) where items.allSatisfy({ if case .object = $0 { return true }; return false }):
+            case .array(let items) where !items.isEmpty && items.allSatisfy({ if case .object = $0 { return true }; return false }):
                 // Array of tables.
                 let childPath = path + [pair.key]
                 let header = "[[" + childPath.map(tomlKey).joined(separator: ".") + "]]"
@@ -82,23 +82,24 @@ public enum TOMLSerializer {
     }
 
     private static func tomlArray(_ items: [JSONNode]) -> String {
-        let rendered = items.map { item -> String in
-            switch item {
-            case .array(let nested):
-                return tomlArray(nested)
-            case .object:
-                // Inline tables for object elements inside arrays of mixed/non-table arrays.
-                if case .object(let pairs) = item {
-                    let body = pairs.map { tomlKey($0.key) + " = " + tomlScalar($0.value) }
-                        .joined(separator: ", ")
-                    return "{ " + body + " }"
-                }
-                return "{}"
-            default:
-                return tomlScalar(item)
-            }
+        return "[" + items.map(tomlInline).joined(separator: ", ") + "]"
+    }
+
+    /// 把一个 JSON 值渲染成 TOML inline 值：对象 → inline table，数组 → array。
+    /// 嵌套对象/数组必须递归渲染，否则会被 `tomlScalar` 兜底成空字符串。
+    private static func tomlInline(_ node: JSONNode) -> String {
+        switch node {
+        case .object(let pairs):
+            if pairs.isEmpty { return "{}" }
+            let body = pairs
+                .map { tomlKey($0.key) + " = " + tomlInline($0.value) }
+                .joined(separator: ", ")
+            return "{ " + body + " }"
+        case .array(let items):
+            return tomlArray(items)
+        default:
+            return tomlScalar(node)
         }
-        return "[" + rendered.joined(separator: ", ") + "]"
     }
 
     private static func tomlScalar(_ node: JSONNode) -> String {

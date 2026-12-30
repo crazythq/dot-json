@@ -15,12 +15,15 @@ public enum XMLSerializer {
             case .topLevelArray:
                 return "XML conversion failed: top-level array is not supported."
             case .unsupported:
-                return "Conversion to XML failed."
+                return "XML conversion failed: XML 1.0 cannot represent some control characters in this value."
             }
         }
     }
 
     public static func serialize(_ node: JSONNode, indent: String = "  ") throws -> String {
+        if containsUnsupportedScalar(node) {
+            throw SerializeError.unsupported
+        }
         switch node {
         case .array:
             throw SerializeError.topLevelArray
@@ -34,6 +37,28 @@ public enum XMLSerializer {
         default:
             let inner = emitElement(name: "value", value: node, indent: indent, level: 1)
             return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<root>\n\(inner)\n</root>"
+        }
+    }
+
+    /// XML 1.0 只允许 #x9/#xA/#xD 以及 #x20 以上的标量；控制字符即使写成字符实体也不合法，
+    /// 所以只能在序列化前拒绝。
+    private static func containsUnsupportedScalar(_ node: JSONNode) -> Bool {
+        switch node {
+        case .string(let value):
+            return value.unicodeScalars.contains { scalar in
+                switch scalar.value {
+                case 0x9, 0xA, 0xD: return false
+                case 0x0...0x1F: return true
+                case 0xFFFE, 0xFFFF: return true
+                default: return false
+                }
+            }
+        case .object(let pairs):
+            return pairs.contains(where: { containsUnsupportedScalar($0.value) })
+        case .array(let items):
+            return items.contains(where: containsUnsupportedScalar)
+        default:
+            return false
         }
     }
 

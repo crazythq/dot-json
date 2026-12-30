@@ -259,7 +259,26 @@ public enum JSONDiff {
             let leftDepth = lhs.path.components.count
             let rightDepth = rhs.path.components.count
             if leftDepth != rightDepth { return leftDepth > rightDepth }
-            return lhs.path.description > rhs.path.description
+            // 逐分量比较：数组下标按数值降序。字符串比较会把 "9" 排在 "10" 之后，
+            // 使删除顺序错乱并在长数组上越界。
+            for (left, right) in zip(lhs.path.components, rhs.path.components) {
+                switch (left, right) {
+                case (.index(let a), .index(let b)):
+                    if a != b { return a > b }
+                default:
+                    let a = componentText(left)
+                    let b = componentText(right)
+                    if a != b { return a > b }
+                }
+            }
+            return false
+        }
+    }
+
+    private static func componentText(_ component: JSONPathComponent) -> String {
+        switch component {
+        case .key(let key): return key
+        case .index(let index): return String(index)
         }
     }
 

@@ -272,11 +272,16 @@
 
   function jsonlFullText(doc) {
     if (!doc || !doc.jsonlMode || !Array.isArray(doc.jsonlMode.lines)) return "";
-    return doc.jsonlMode.lines
+    const mode = doc.jsonlMode;
+    const eol = mode.eol || "\n";
+    const body = mode.lines
       .map(function (line) {
         return line.rawText;
       })
-      .join("\n");
+      .join(eol);
+    // 保留原始尾随换行，避免写回时被清掉。
+    if (typeof mode.source === "string" && /\r?\n$/.test(mode.source)) return body + eol;
+    return body;
   }
 
   function syncJsonlDraftToDoc() {
@@ -493,6 +498,9 @@
         };
       }),
       recordIndex: recordIndex,
+      // 原始文本与换行风格，用于写回时保留 CRLF 与尾随换行。
+      source: rawFull == null ? "" : String(rawFull),
+      eol: /\r\n/.test(String(rawFull == null ? "" : rawFull)) ? "\r\n" : "\n",
     };
     Doc.setText(doc, jsonlFullText(doc), {});
     if (options.markSaved) Doc.markSaved(doc);
@@ -1441,11 +1449,22 @@
         }
         return;
       }
-      const hay = matchCase ? slice : slice.toLowerCase();
-      const needle = matchCase ? query : query.toLowerCase();
+      if (!matchCase) {
+        // 大小写不敏感时用正则而不是 toLowerCase + indexOf：某些字符小写化后长度
+        // 会变（如 İ → 2 个码元），用折叠后的下标去切原文会整体错位。
+        const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const re = new RegExp(escaped, "gi");
+        let m;
+        while ((m = re.exec(slice))) {
+          if (!m[0].length) { re.lastIndex += 1; continue; }
+          pushMatch(scope.start + m.index, scope.start + m.index + m[0].length);
+          if (m.index === re.lastIndex) re.lastIndex += 1;
+        }
+        return;
+      }
       let from = 0;
-      while (from <= hay.length) {
-        const idx = hay.indexOf(needle, from);
+      while (from <= slice.length) {
+        const idx = slice.indexOf(query, from);
         if (idx === -1) break;
         pushMatch(scope.start + idx, scope.start + idx + query.length);
         from = idx + Math.max(query.length, 1);
@@ -2831,6 +2850,11 @@
   function saveDocument() {
     const doc = activeDoc();
     if (!doc || !doc.filePath) return saveDocumentAs();
+    // 未修改时不写盘：避免「打开后直接 ⌘S」改写原始字节。
+    if (!doc.isDirty) {
+      setStatus("没有需要保存的更改");
+      return;
+    }
     if (!pluginServices() || typeof pluginServices().writeGrantedText !== "function") {
       setStatus("当前环境不支持保存", "error");
       return;

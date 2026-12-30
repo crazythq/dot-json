@@ -65,9 +65,38 @@ function createServices(deps) {
     }
   }
 
+  /**
+   * 原子写：先写同目录临时文件再 rename。进程被杀或磁盘写满时原文件保持完整。
+   * 尽力保留原文件权限（rename 会替换 inode）。
+   */
+  function atomicWrite(filePath, text) {
+    const dir = pathApi.dirname(filePath);
+    const tmp = pathApi.join(
+      dir,
+      "." + pathApi.basename(filePath) + "." + Math.random().toString(36).slice(2) + ".tmp"
+    );
+    let mode = null;
+    if (typeof fsApi.statSync === "function") {
+      try {
+        mode = fsApi.statSync(filePath).mode;
+      } catch (_err) {
+        mode = null;
+      }
+    }
+    fsApi.writeFileSync(tmp, text, "utf8");
+    if (mode != null && typeof fsApi.chmodSync === "function") {
+      try {
+        fsApi.chmodSync(tmp, mode);
+      } catch (_err) {
+        /* 权限保留尽力而为 */
+      }
+    }
+    fsApi.renameSync(tmp, filePath);
+  }
+
   function persistGrants() {
     if (!grantsFile) return;
-    fsApi.writeFileSync(grantsFile, JSON.stringify(grantSet.list()), "utf8");
+    atomicWrite(grantsFile, JSON.stringify(grantSet.list()));
   }
 
   function loadGrants() {
@@ -164,7 +193,7 @@ function createServices(deps) {
       if (!saved) return null;
       const resolved = grantFilePath(saved);
       if (!resolved) throw new Error("路径未授权");
-      fsApi.writeFileSync(resolved, String(body.content ?? ""), "utf8");
+      atomicWrite(resolved, String(body.content ?? ""));
       return resolved;
     },
 
@@ -177,7 +206,7 @@ function createServices(deps) {
     writeGrantedText(filePath, content) {
       const resolved = grantSet.resolve(filePath);
       if (!resolved) throw new Error("路径未授权");
-      fsApi.writeFileSync(resolved, String(content ?? ""), "utf8");
+      atomicWrite(resolved, String(content ?? ""));
     },
 
     onEnteredFiles(listener) {
@@ -229,7 +258,7 @@ function createServices(deps) {
         throw new Error("会话内容过大");
       }
       const text = sessionGuard.prepareWrite(content);
-      fsApi.writeFileSync(sessionFile, text, "utf8");
+      atomicWrite(sessionFile, text);
       sessionProblem = "ok";
     },
   };

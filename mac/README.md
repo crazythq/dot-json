@@ -36,15 +36,17 @@ swift test --filter DotJSONCoreTests
 cd mac
 swift test
 swift build --product DotJSON
-swift build --product dotjson
 ```
 
 ## CLI
 
 ```bash
-swift build --product dotjson
+swift build --product DotJSON
 BIN_DIR="$(swift build --show-bin-path)"
-"$BIN_DIR/dotjson" --help
+mkdir -p ~/.local/bin
+# 必须链接到另一个目录：macOS 默认文件系统大小写不敏感，同目录下的 dotjson 会覆盖 DotJSON。
+ln -sf "$BIN_DIR/DotJSON" ~/.local/bin/dotjson
+~/.local/bin/dotjson --help
 ```
 
 CLI 支持 `format`、`minify`、`validate` 和保守型 `repair`：

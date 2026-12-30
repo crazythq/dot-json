@@ -24,8 +24,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 # 由 SwiftPM 返回真实输出目录，避免把 CPU 架构和构建目录硬编码在脚本中。
-swift build "${SWIFT_BUILD_ARGS[@]}"
-BUILD_DIR="$(swift build "${SWIFT_BUILD_ARGS[@]}" --show-bin-path)"
+# macOS 自带的 bash 3.2 在 set -u 下展开空数组会报 unbound variable，故用 + 形式。
+swift build ${SWIFT_BUILD_ARGS[@]+"${SWIFT_BUILD_ARGS[@]}"}
+BUILD_DIR="$(swift build ${SWIFT_BUILD_ARGS[@]+"${SWIFT_BUILD_ARGS[@]}"} --show-bin-path)"
 APP_DIR="$BUILD_DIR/DotJSON.app"
 BINARY="$BUILD_DIR/DotJSON"
 BUNDLE="$BUILD_DIR/DotJSON_DotJSON.bundle"
@@ -49,6 +50,16 @@ else
 fi
 test -d "$APP_DIR/Contents/Resources/DotJSON_DotJSON.bundle"
 cp "$INFO_PLIST" "$APP_DIR/Contents/Info.plist"
+
+# 版本号唯一源是 Sources/DotJSON/App/AppVersion.swift，构建时注入 bundle 的 Info.plist。
+APP_VERSION="$(sed -n 's/.*static let number = "\([^"]*\)".*/\1/p' Sources/DotJSON/App/AppVersion.swift | head -1)"
+APP_BUILD="$(sed -n 's/.*static let build = "\([^"]*\)".*/\1/p' Sources/DotJSON/App/AppVersion.swift | head -1)"
+if [[ -z "$APP_VERSION" || -z "$APP_BUILD" ]]; then
+    echo "error: cannot read version from Sources/DotJSON/App/AppVersion.swift" >&2
+    exit 1
+fi
+plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "$APP_DIR/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "$APP_BUILD" "$APP_DIR/Contents/Info.plist"
 
 # 本地 ad-hoc 签名保证 Finder 可以稳定启动手工组装的 app bundle。
 codesign --force --deep --sign - "$APP_DIR"

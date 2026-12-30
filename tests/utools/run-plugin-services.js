@@ -21,9 +21,13 @@ assert(mainSource.indexOf("onPluginAction") >= 0, "page receives enter events fr
 function createFakeFs(initial) {
   const data = Object.assign({}, initial || {});
   const writes = [];
+  const renames = [];
+  const chmods = [];
   return {
     data: data,
     writes: writes,
+    renames: renames,
+    chmods: chmods,
     existsSync(filePath) {
       return Object.prototype.hasOwnProperty.call(data, filePath);
     },
@@ -39,6 +43,27 @@ function createFakeFs(initial) {
       const text = String(content);
       data[filePath] = text;
       writes.push({ path: filePath, content: text });
+    },
+    statSync(filePath) {
+      if (!Object.prototype.hasOwnProperty.call(data, filePath)) {
+        const err = new Error("ENOENT: " + filePath);
+        err.code = "ENOENT";
+        throw err;
+      }
+      return { mode: 0o100644 };
+    },
+    chmodSync(filePath, mode) {
+      chmods.push({ path: filePath, mode: mode });
+    },
+    renameSync(from, to) {
+      if (!Object.prototype.hasOwnProperty.call(data, from)) {
+        const err = new Error("ENOENT: " + from);
+        err.code = "ENOENT";
+        throw err;
+      }
+      data[to] = data[from];
+      delete data[from];
+      renames.push({ from: from, to: to });
     },
   };
 }
@@ -180,6 +205,18 @@ assert(saved.fs.data["/Users/me/.ssh/id_rsa"] == null, "save does not write the 
 assert(
   saved.services.readGrantedText("/tmp/saved.json") === "{\"ok\":true}",
   "dialog save path stays granted"
+);
+assert(
+  saved.fs.renames.some(function (r) {
+    return r.to === "/tmp/saved.json";
+  }),
+  "save is atomic: temp file renamed onto the target"
+);
+assert(
+  Object.keys(saved.fs.data).every(function (p) {
+    return !p.endsWith(".tmp");
+  }),
+  "save leaves no temp file behind"
 );
 
 const enteredFs = createFakeFs({

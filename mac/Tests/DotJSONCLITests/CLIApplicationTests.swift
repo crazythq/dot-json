@@ -65,6 +65,20 @@ struct CLIApplicationTests {
         #expect(result.exitCode == 0)
     }
 
+    @Test func preservesTrailingNewlineOnStdout() {
+        let box = MemoryIOBox(stdin: "{\"a\":1}\n")
+        let result = CLIApplication.run(arguments: ["format"], environment: box.environment)
+        #expect(result.stdout.hasSuffix("}\n"))
+    }
+
+    @Test func preservesTrailingNewlineWhenWritingFile() {
+        let path = "/tmp/dotjson-trailing.json"
+        let box = MemoryIOBox(files: [path: "{\"a\":1}\n"])
+        let result = CLIApplication.run(arguments: ["format", path, "--write"], environment: box.environment)
+        #expect(result.exitCode == 0)
+        #expect(box.files[path]?.hasSuffix("\n") == true)
+    }
+
     @Test func validatesQuietly() {
         let box = MemoryIOBox(stdin: "{bad")
         let result = CLIApplication.run(arguments: ["validate", "--quiet"], environment: box.environment)

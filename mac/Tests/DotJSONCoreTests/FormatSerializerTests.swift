@@ -44,4 +44,29 @@ struct FormatSerializerTests {
         #expect(xml.contains("<hello>world</hello>"))
         #expect(xml.contains("</root>"))
     }
+
+    @Test func tomlKeepsEmptyArrayKey() throws {
+        let node = try JSONParser.parse(#"{"a": 1, "list": []}"#)
+        let toml = try TOMLSerializer.serialize(node)
+        #expect(toml.contains("list = []"))
+    }
+
+    @Test func tomlRendersNestedObjectInsideMixedArray() throws {
+        let node = try JSONParser.parse(#"{"arr": [{"nested": {"k": 1}}, "x"]}"#)
+        let toml = try TOMLSerializer.serialize(node)
+        #expect(toml.contains("nested = { k = 1 }"))
+    }
+
+    @Test func yamlEscapesControlCharacters() throws {
+        let node = try JSONParser.parse(#"{"a": "\u0001b"}"#)
+        let yaml = YAMLSerializer.serialize(node)
+        #expect(yaml.contains(#"\x01"#))
+    }
+
+    @Test func xmlRejectsControlCharacters() throws {
+        let node = try JSONParser.parse(#"{"a": "\u0001"}"#)
+        #expect(throws: XMLSerializer.SerializeError.unsupported) {
+            _ = try XMLSerializer.serialize(node)
+        }
+    }
 }
